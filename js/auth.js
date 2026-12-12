@@ -9,7 +9,7 @@ import {
     getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut 
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { 
-    getFirestore, doc, setDoc, getDoc, Timestamp 
+    getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, setDoc, getDoc, Timestamp 
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // --- 1. CONFIGURAÇÃO (Sua chave real) ---
@@ -25,11 +25,12 @@ const firebaseConfig = {
 // --- 2. INICIALIZAÇÃO ---
 let app, auth, db;
 let currentUser = null;
+let currentUserData = null;
 
 try {
     app = initializeApp(firebaseConfig);
     auth = getAuth(app);
-    db = getFirestore(app);
+    try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); } catch (e) { db = getFirestore(app); }
     console.log("✅ Auth: Firebase iniciado.");
 } catch (e) { console.error("Erro Firebase:", e); }
 
@@ -62,6 +63,7 @@ async function checkUserStatus(user) {
 
         if (docSnap.exists()) {
             const data = docSnap.data();
+            currentUserData = data;
             
             // 1. O perfil está completo? (Nome, etc)
             if (!data.isComplete) {
@@ -113,11 +115,11 @@ function showScreen(name) {
     // Se for a tela do App, inicia a lógica principal
     if (name === 'app') {
         if (window.initApp) {
-            window.initApp(currentUser.uid);
+            window.initApp(currentUser.uid, currentUserData);
         } else {
             // Caso o main.js ainda não tenha carregado, tenta de novo em breve
             setTimeout(() => {
-                if(window.initApp) window.initApp(currentUser.uid);
+                if(window.initApp) window.initApp(currentUser.uid, currentUserData);
             }, 500);
         }
     }
