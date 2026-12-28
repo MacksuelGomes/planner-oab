@@ -188,76 +188,141 @@ function renderAdminDashboard(userData) {
     `;
 }
 
-// 4.1 Gestão de Usuários
+// 4.1 Gestão de Usuários (via /api/admin-users, verificado no servidor)
+const MASTER_EMAIL_ADMIN = 'macksuelgl@gmail.com';
+let adminUsuariosCache = [];
+
+function escAdmin(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function fmtDataAdmin(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return isNaN(d) ? '—' : d.toLocaleDateString('pt-BR');
+}
+async function chamarAdminUsers(metodo, corpo) {
+    const token = await auth.currentUser.getIdToken();
+    const resp = await fetch('/api/admin-users', {
+        method: metodo,
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        body: corpo ? JSON.stringify(corpo) : undefined
+    });
+    const dados = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(dados.erro || ('Erro ' + resp.status));
+    return dados;
+}
+function badgeStatusAdmin(u) {
+    if (u.excluido) return '<span class="bg-gray-200 text-gray-600 px-2 py-1 rounded text-xs font-bold">EXCLUÍDO</span>';
+    if (u.status === 'ativo' && !u.desativado) return '<span class="bg-green-100 text-green-800 px-2 py-1 rounded text-xs font-bold">ATIVO</span>';
+    if (u.status === 'cancelado' || u.desativado) return '<span class="bg-red-100 text-red-800 px-2 py-1 rounded text-xs font-bold">DESATIVADO</span>';
+    return '<span class="bg-yellow-100 text-yellow-800 px-2 py-1 rounded text-xs font-bold">PENDENTE</span>';
+}
+function badgeOrigemAdmin(u) {
+    const mapa = { master: 'bg-amber-100 text-amber-800', hotmart: 'bg-blue-100 text-blue-800', manual: 'bg-gray-100 text-gray-700' };
+    const rotulo = { master: 'MASTER', hotmart: 'HOTMART', manual: 'MANUAL' };
+    const o = rotulo[u.origem] ? u.origem : 'manual';
+    return `<span class="${mapa[o]} px-2 py-1 rounded text-xs font-bold">${rotulo[o]}</span>`;
+}
+function linhasUsuariosAdmin(usuarios) {
+    if (!usuarios.length) return '<tr><td colspan="6" class="p-6 text-center text-gray-500">Nenhum acesso encontrado.</td></tr>';
+    return usuarios.map(u => {
+        const ehMaster = String(u.email || '').toLowerCase() === MASTER_EMAIL_ADMIN || u.origem === 'master';
+        const ativo = u.status === 'ativo' && !u.desativado && !u.excluido;
+        const acoes = ehMaster
+            ? '<span class="text-xs font-bold text-amber-700">Conta master</span>'
+            : `<div class="flex justify-center gap-2">
+                   <button data-action="admin-toggle-user" data-uid="${escAdmin(u.uid)}" data-ativo="${ativo ? '0' : '1'}" data-email="${escAdmin(u.email)}" class="${ativo ? 'bg-yellow-500 hover:bg-yellow-600' : 'bg-green-600 hover:bg-green-700'} text-white px-3 py-1 rounded text-xs font-bold shadow-sm">${ativo ? 'DESATIVAR' : 'ATIVAR'}</button>
+                   <button data-action="admin-delete-user" data-uid="${escAdmin(u.uid)}" data-email="${escAdmin(u.email)}" class="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded text-xs font-bold shadow-sm">EXCLUIR</button>
+               </div>`;
+        return `<tr class="border-b hover:bg-gray-50 transition">
+            <td class="p-4"><p class="font-bold text-gray-900 text-sm">${escAdmin(u.nome || 'Sem nome')}</p><p class="text-xs text-gray-500">${escAdmin(u.email)}</p></td>
+            <td class="p-4">${badgeStatusAdmin(u)}</td>
+            <td class="p-4">${badgeOrigemAdmin(u)}</td>
+            <td class="p-4 text-sm text-gray-600">${fmtDataAdmin(u.criadoEm)}</td>
+            <td class="p-4 text-sm text-gray-600">${fmtDataAdmin(u.ultimoAcesso)}</td>
+            <td class="p-4 text-center">${acoes}</td>
+        </tr>`;
+    }).join('');
+}
 async function renderUserManagement() {
     appContent.innerHTML = renderLoadingState();
     try {
-        // Pega os últimos 50 usuários cadastrados
-        const q = query(collection(db, 'users'), orderBy('createdAt', 'desc'), limit(50));
-        const snapshot = await getDocs(q);
-        
-        let rows = '';
-        snapshot.forEach(doc => {
-            const u = doc.data();
-            // Agora todos devem aparecer como ativos, mas mantemos a lógica caso precise
-            const isPending = u.status !== 'ativo';
-            const statusBadge = isPending 
-                ? `<span class="bg-yellow-100 text-yellow-800 px-2 py-1 rounded text-xs font-bold">PENDENTE</span>`
-                : `<span class="bg-green-100 text-green-800 px-2 py-1 rounded text-xs font-bold">ATIVO</span>`;
-            
-            const actionBtn = isPending 
-                ? `<button data-action="admin-approve-user" data-uid="${doc.id}" class="bg-green-600 text-white px-3 py-1 rounded hover:bg-green-700 text-xs font-bold shadow-sm">LIBERAR ACESSO</button>`
-                : `<button class="text-gray-400 cursor-not-allowed text-xs" disabled>Já liberado</button>`;
-
-            rows += `
-                <tr class="border-b hover:bg-gray-50 transition">
-                    <td class="p-4">
-                        <p class="font-bold text-gray-900 text-sm">${u.nome || 'Sem nome'}</p>
-                        <p class="text-xs text-gray-500">${doc.id}</p>
-                    </td>
-                    <td class="p-4 text-sm text-gray-600">${u.email}</td>
-                    <td class="p-4">${statusBadge}</td>
-                    <td class="p-4 text-center">${actionBtn}</td>
-                </tr>
-            `;
-        });
-
+        const dados = await chamarAdminUsers('GET');
+        adminUsuariosCache = dados.usuarios || [];
         appContent.innerHTML = `
             <div class="max-w-6xl mx-auto p-6">
                 <div class="flex justify-between items-center mb-6">
                     <h2 class="text-2xl font-bold text-gray-900 flex items-center gap-2">
-                        <ion-icon name="people"></ion-icon> Gestão de Alunos
+                        <ion-icon name="people"></ion-icon> Gestão de Acessos
+                        <span class="text-sm font-medium text-gray-500">(${adminUsuariosCache.length} no total)</span>
                     </h2>
                     <button data-action="admin-voltar-painel" class="text-gray-600 hover:text-gray-900 font-medium">Voltar</button>
                 </div>
-                <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <form id="form-add-user" class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 mb-6 flex flex-col md:flex-row gap-3">
+                    <input name="email" type="email" required placeholder="E-mail do novo acesso" class="flex-1 p-2 border rounded">
+                    <input name="nome" type="text" placeholder="Nome (opcional)" class="flex-1 p-2 border rounded">
+                    <button type="submit" class="px-6 py-2 bg-blue-900 text-white font-bold rounded hover:bg-blue-800">Adicionar acesso</button>
+                </form>
+                <div class="mb-4">
+                    <input id="busca-usuarios" type="search" placeholder="Buscar por e-mail ou nome..." class="w-full p-2 border rounded bg-white">
+                </div>
+                <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead class="bg-gray-50 border-b border-gray-200">
                             <tr>
                                 <th class="p-4 text-xs font-bold text-gray-500 uppercase">Aluno</th>
-                                <th class="p-4 text-xs font-bold text-gray-500 uppercase">Email</th>
                                 <th class="p-4 text-xs font-bold text-gray-500 uppercase">Status</th>
-                                <th class="p-4 text-xs font-bold text-gray-500 uppercase text-center">Ação</th>
+                                <th class="p-4 text-xs font-bold text-gray-500 uppercase">Origem</th>
+                                <th class="p-4 text-xs font-bold text-gray-500 uppercase">Criado em</th>
+                                <th class="p-4 text-xs font-bold text-gray-500 uppercase">Último acesso</th>
+                                <th class="p-4 text-xs font-bold text-gray-500 uppercase text-center">Ações</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-100">${rows}</tbody>
+                        <tbody id="tbody-usuarios" class="divide-y divide-gray-100">${linhasUsuariosAdmin(adminUsuariosCache)}</tbody>
                     </table>
                 </div>
-            </div>
-        `;
+                <p class="text-xs text-gray-400 mt-4">Adicionar cria a conta (ou reativa) e envia e-mail para a pessoa definir a senha. Excluir desativa o acesso na hora. A conta master não pode ser desativada nem excluída.</p>
+            </div>`;
+        const form = document.getElementById('form-add-user');
+        form.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const email = form.email.value.trim();
+            const nome = form.nome.value.trim();
+            try {
+                const r = await chamarAdminUsers('POST', { email, nome });
+                alert(r.jaExistia
+                    ? `Acesso reativado para ${email}. E-mail de senha ${r.emailEnviado ? 'enviado' : 'não enviado (a pessoa pode usar "Esqueceu a senha?")'}.`
+                    : `Acesso criado para ${email}. E-mail de definição de senha ${r.emailEnviado ? 'enviado' : 'não enviado (a pessoa pode usar "Esqueceu a senha?")'}.`);
+                renderUserManagement();
+            } catch (e) { alert('Erro: ' + e.message); }
+        });
+        const busca = document.getElementById('busca-usuarios');
+        busca.addEventListener('input', () => {
+            const termo = busca.value.trim().toLowerCase();
+            const filtrados = adminUsuariosCache.filter(u =>
+                String(u.email || '').toLowerCase().includes(termo) ||
+                String(u.nome || '').toLowerCase().includes(termo));
+            document.getElementById('tbody-usuarios').innerHTML = linhasUsuariosAdmin(filtrados);
+        });
     } catch (e) {
-        alert("Erro ao listar alunos: " + e.message);
+        alert('Erro ao listar acessos: ' + e.message);
         loadDashboard(auth.currentUser);
     }
 }
-
-async function handleApproveUser(targetUid) {
-    if(!confirm("Tem certeza que deseja liberar o acesso deste aluno?")) return;
+async function handleToggleUser(uid, ativar, email) {
+    if (!confirm(ativar ? `Ativar o acesso de ${email}?` : `Desativar o acesso de ${email}? A pessoa não conseguirá entrar.`)) return;
     try {
-        await updateDoc(doc(db, 'users', targetUid), { status: 'ativo' });
-        alert("Sucesso! O aluno agora tem acesso ao sistema.");
-        renderUserManagement(); // Recarrega a lista
-    } catch (e) { alert("Erro: " + e.message); }
+        await chamarAdminUsers('PATCH', { uid, ativo: ativar });
+        renderUserManagement();
+    } catch (e) { alert('Erro: ' + e.message); }
+}
+async function handleDeleteUser(uid, email) {
+    if (!confirm(`Excluir o acesso de ${email}? A conta será desativada e a pessoa perderá o acesso imediatamente.`)) return;
+    try {
+        await chamarAdminUsers('DELETE', { uid });
+        alert(`Acesso de ${email} excluído.`);
+        renderUserManagement();
+    } catch (e) { alert('Erro: ' + e.message); }
 }
 
 // 4.2 Gestão de Questões (Criar/Listar/Deletar)
@@ -395,7 +460,8 @@ document.addEventListener('click', async (e) => {
             // ADMIN
             case 'admin-voltar-painel': loadDashboard(auth.currentUser); break;
             case 'admin-manage-users': await renderUserManagement(); break;
-            case 'admin-approve-user': await handleApproveUser(btn.dataset.uid); break;
+            case 'admin-toggle-user': await handleToggleUser(btn.dataset.uid, btn.dataset.ativo === '1', btn.dataset.email); break;
+            case 'admin-delete-user': await handleDeleteUser(btn.dataset.uid, btn.dataset.email); break;
             case 'show-create-question-form': appContent.innerHTML = renderCreateQuestionForm(); break;
             case 'admin-list-questions': await renderAdminQuestionList(); break;
             case 'admin-delete-question': await handleDeleteQuestion(btn.dataset.id); break;
