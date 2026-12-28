@@ -81,7 +81,7 @@ async function liberarAcesso(email, nome) {
   // no servidor; fallback para o e-mail padrao do Firebase se o SMTP
   // falhar). Falha de e-mail nao derruba a liberacao.
   const envio = await enviarEmailAcesso(admin, email);
-  return { uid: user.uid, jaExistia, emailEnviado: envio.enviado, canalEmail: envio.canal };
+  return { uid: user.uid, jaExistia, emailEnviado: envio.enviado, canalEmail: envio.canal, emailErro: envio.erro };
 }
 
 async function revogarAcesso(email) {
