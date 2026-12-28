@@ -238,15 +238,29 @@ if (formResetDiv) {
         }
         if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
         try {
-            await sendPasswordResetEmail(auth, email);
-            msg.textContent = 'Se este e-mail tiver acesso, você receberá um link para redefinir a senha. Confira também spam/promoções (remetente: noreply@meu-planner-oab.firebaseapp.com).';
+            // E-mail proprio em portugues via servidor (resposta generica,
+            // nao revela se o e-mail tem conta). Se o endpoint falhar,
+            // cai para o envio padrao do Firebase.
+            const resp = await fetch('/api/reset-senha', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email }),
+            });
+            if (!resp.ok) throw new Error('endpoint reset-senha: ' + resp.status);
+            msg.textContent = 'Se este e-mail tiver acesso, você receberá um e-mail do Meu Planner OAB com o link para definir a senha. Confira também spam/promoções.';
             msg.className = 'text-sm text-center text-green-600';
         } catch (error) {
             console.error('Erro reset senha:', error);
-            msg.textContent = error.code === 'auth/too-many-requests'
-                ? 'Muitas tentativas. Aguarde alguns minutos e tente de novo.'
-                : 'Não foi possível enviar agora. Confira o e-mail e tente novamente.';
-            msg.className = 'text-sm text-center text-red-500';
+            try {
+                await sendPasswordResetEmail(auth, email);
+                msg.textContent = 'Se este e-mail tiver acesso, você receberá um link para redefinir a senha. Confira também spam/promoções.';
+                msg.className = 'text-sm text-center text-green-600';
+            } catch (error2) {
+                msg.textContent = error2.code === 'auth/too-many-requests'
+                    ? 'Muitas tentativas. Aguarde alguns minutos e tente de novo.'
+                    : 'Não foi possível enviar agora. Confira o e-mail e tente novamente.';
+                msg.className = 'text-sm text-center text-red-500';
+            }
         } finally {
             if (btn) { btn.disabled = false; btn.textContent = 'Enviar Link'; }
         }

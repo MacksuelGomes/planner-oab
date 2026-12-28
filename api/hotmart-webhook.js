@@ -11,7 +11,7 @@
 //     TOKEN_HASH abaixo (token gerado para este endpoint; rotacionar =
 //     trocar o hash e reconfigurar a URL na Hotmart).
 import admin from 'firebase-admin';
-import nodemailer from 'nodemailer';
+import { enviarEmailAcesso } from './_email-acesso.js';
 import crypto from 'crypto';
 
 const TOKEN_HASH = 'a56e4f173f6c804207419c4b3d24883d209983142300975dec001c64a4a2c93a';
@@ -48,38 +48,6 @@ function autorizado(req, body) {
   return false;
 }
 
-async function enviarEmailAcesso(email, nome, linkSenha, jaExistia) {
-  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-    console.warn('EMAIL_USER/EMAIL_PASS nao configurados; e-mail nao enviado.');
-    return false;
-  }
-  const transporter = nodemailer.createTransport({
-    host: process.env.EMAIL_HOST,
-    port: process.env.EMAIL_PORT,
-    secure: true,
-    auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-  });
-  const primeiroNome = (nome || '').split(' ')[0] || 'aluno(a)';
-  await transporter.sendMail({
-    from: `"Meu Planner OAB" <${process.env.EMAIL_USER}>`,
-    to: email,
-    subject: 'Acesso liberado ao Meu Planner OAB',
-    html: `
-      <div style="font-family: Arial, sans-serif; color: #14243d; max-width: 600px;">
-        <h2>Pagamento confirmado, ${primeiroNome}!</h2>
-        <p>${jaExistia
-          ? 'Sua conta do Meu Planner OAB foi reativada.'
-          : 'Sua conta do Meu Planner OAB foi criada com o e-mail da compra.'}</p>
-        <p><strong>Login:</strong> ${email}</p>
-        <p>Para ${jaExistia ? 'redefinir' : 'definir'} sua senha e entrar, use o link abaixo:</p>
-        <p><a href="${linkSenha}" style="background-color:#0b1f3a;color:#fff;padding:14px 28px;text-decoration:none;border-radius:8px;font-weight:bold;">Definir senha e acessar</a></p>
-        <p>Depois, o acesso fica em <a href="${APP_URL}">${APP_URL}</a> com este e-mail e a senha que voce criar.</p>
-        <p>Bons estudos!<br>Equipe Meu Planner OAB</p>
-      </div>`,
-  });
-  return true;
-}
-
 async function liberarAcesso(email, nome) {
   let user;
   let jaExistia = false;
@@ -109,33 +77,11 @@ async function liberarAcesso(email, nome) {
     },
     { merge: true }
   );
-  // E-mail de primeiro acesso: Firebase envia o link de definicao de senha.
-  // Falha de e-mail nao derruba a liberacao (conta ja criada/ativa; a
-  // compradora tambem pode usar "Esqueceu a senha?" na tela de login).
-  let emailEnviado = false;
-  try {
-    const resp = await fetch(
-      'https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=AIzaSyBPMeD3N3vIuK6zf0GCdDvON-gQkv_CBQk',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requestType: 'PASSWORD_RESET', email }),
-      }
-    );
-    emailEnviado = resp.ok;
-    if (!resp.ok) console.warn('Firebase sendOobCode falhou:', resp.status);
-  } catch (e) {
-    console.warn('Erro ao enviar e-mail de acesso:', e.message);
-  }
-  if (!emailEnviado) {
-    try {
-      const linkSenha = await admin.auth().generatePasswordResetLink(email, { url: APP_URL });
-      emailEnviado = await enviarEmailAcesso(email, nome, linkSenha, jaExistia);
-    } catch (e) {
-      console.warn('Fallback SMTP falhou:', e.message);
-    }
-  }
-  return { uid: user.uid, jaExistia, emailEnviado };
+  // E-mail de primeiro acesso proprio, em portugues (SMTP + link gerado
+  // no servidor; fallback para o e-mail padrao do Firebase se o SMTP
+  // falhar). Falha de e-mail nao derruba a liberacao.
+  const envio = await enviarEmailAcesso(admin, email);
+  return { uid: user.uid, jaExistia, emailEnviado: envio.enviado, canalEmail: envio.canal };
 }
 
 async function revogarAcesso(email) {

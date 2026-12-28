@@ -9,6 +9,7 @@
 // no servidor com credencial admin). Sem token -> 401; sem admin -> 403.
 // A conta master nunca pode ser desativada/excluida por aqui.
 import admin from 'firebase-admin';
+import { enviarEmailAcesso } from './_email-acesso.js';
 import crypto from 'crypto';
 
 const MASTER_EMAIL = 'macksuelgl@gmail.com';
@@ -119,22 +120,6 @@ async function listarAcessos() {
   return lista;
 }
 
-async function enviarEmailSenha(email) {
-  try {
-    const resp = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${FIREBASE_WEB_API_KEY}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requestType: 'PASSWORD_RESET', email }),
-      }
-    );
-    return resp.ok;
-  } catch (e) {
-    console.warn('Erro ao enviar e-mail de senha:', e.message);
-    return false;
-  }
-}
 
 async function adicionarAcesso(emailBruto, nome) {
   const email = String(emailBruto || '').trim().toLowerCase();
@@ -174,7 +159,8 @@ async function adicionarAcesso(emailBruto, nome) {
     },
     { merge: true }
   );
-  const emailEnviado = await enviarEmailSenha(email);
+  const envio = await enviarEmailAcesso(admin, email);
+  const emailEnviado = envio.enviado;
   return { status: 200, corpo: { ok: true, uid: user.uid, email, jaExistia, emailEnviado } };
 }
 
