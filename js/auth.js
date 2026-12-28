@@ -170,12 +170,14 @@ if (profileForm) {
         const nome = document.getElementById('profile-nome').value;
         
         try {
-            // Salva no banco como 'pendente' (Bloqueado até pagar)
+            // Preserva 'ativo' de quem ja pagou (webhook Hotmart); senao 'pendente'
+            const existente = await getDoc(doc(db, 'users', currentUser.uid));
+            const statusAtual = existente.exists() ? existente.data().status : null;
             await setDoc(doc(db, 'users', currentUser.uid), {
                 nome: nome,
                 email: currentUser.email,
                 isComplete: true,
-                status: 'pendente', // <--- O SEGREDO DO PAYWALL ESTÁ AQUI
+                status: statusAtual === 'ativo' ? 'ativo' : 'pendente',
                 createdAt: Timestamp.now(),
                 // Campos iniciais para não quebrar o dashboard
                 totalDiasEstudo: 0,
