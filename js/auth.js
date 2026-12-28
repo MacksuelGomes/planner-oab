@@ -6,7 +6,7 @@
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { 
-    getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut 
+    getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail 
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { 
     getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, setDoc, getDoc, Timestamp 
@@ -220,6 +220,36 @@ if(btnBack && formLoginDiv) {
     btnBack.addEventListener('click', () => {
         formResetDiv.classList.add('hidden');
         formLoginDiv.classList.remove('hidden');
+    });
+}
+
+// Envio do e-mail de redefinição de senha (antes o formulário não chamava o Firebase)
+if (formResetDiv) {
+    formResetDiv.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = document.getElementById('reset-email').value.trim();
+        const btn = formResetDiv.querySelector('button[type="submit"]');
+        let msg = document.getElementById('reset-msg');
+        if (!msg) {
+            msg = document.createElement('p');
+            msg.id = 'reset-msg';
+            msg.className = 'text-sm text-center';
+            formResetDiv.appendChild(msg);
+        }
+        if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
+        try {
+            await sendPasswordResetEmail(auth, email);
+            msg.textContent = 'Se este e-mail tiver acesso, você receberá um link para redefinir a senha. Confira também spam/promoções (remetente: noreply@meu-planner-oab.firebaseapp.com).';
+            msg.className = 'text-sm text-center text-green-600';
+        } catch (error) {
+            console.error('Erro reset senha:', error);
+            msg.textContent = error.code === 'auth/too-many-requests'
+                ? 'Muitas tentativas. Aguarde alguns minutos e tente de novo.'
+                : 'Não foi possível enviar agora. Confira o e-mail e tente novamente.';
+            msg.className = 'text-sm text-center text-red-500';
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Enviar Link'; }
+        }
     });
 }
 
