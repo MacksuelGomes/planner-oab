@@ -107,8 +107,32 @@ async function liberarAcesso(email, nome) {
     },
     { merge: true }
   );
-  const linkSenha = await admin.auth().generatePasswordResetLink(email, { url: APP_URL });
-  const emailEnviado = await enviarEmailAcesso(email, nome, linkSenha, jaExistia);
+  // E-mail de primeiro acesso: Firebase envia o link de definicao de senha.
+  // Falha de e-mail nao derruba a liberacao (conta ja criada/ativa; a
+  // compradora tambem pode usar "Esqueceu a senha?" na tela de login).
+  let emailEnviado = false;
+  try {
+    const resp = await fetch(
+      'https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=AIzaSyBPMeD3N3vIuK6zf0GCdDvON-gQkv_CBQk',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestType: 'PASSWORD_RESET', email }),
+      }
+    );
+    emailEnviado = resp.ok;
+    if (!resp.ok) console.warn('Firebase sendOobCode falhou:', resp.status);
+  } catch (e) {
+    console.warn('Erro ao enviar e-mail de acesso:', e.message);
+  }
+  if (!emailEnviado) {
+    try {
+      const linkSenha = await admin.auth().generatePasswordResetLink(email, { url: APP_URL });
+      emailEnviado = await enviarEmailAcesso(email, nome, linkSenha, jaExistia);
+    } catch (e) {
+      console.warn('Fallback SMTP falhou:', e.message);
+    }
+  }
   return { uid: user.uid, jaExistia, emailEnviado };
 }
 
