@@ -17,6 +17,7 @@ import crypto from 'crypto';
 const TOKEN_HASH = 'a56e4f173f6c804207419c4b3d24883d209983142300975dec001c64a4a2c93a';
 const PRODUTO_ID = 6897036; // Meu Planner OAB na Hotmart
 const APP_URL = 'https://appmeuplanneroab.com.br/app.html';
+const MASTER_EMAIL = 'macksuelgl@gmail.com'; // conta master do dono: nunca revogar
 
 if (!admin.apps.length) {
   admin.initializeApp({
@@ -102,7 +103,8 @@ async function liberarAcesso(email, nome) {
       email,
       isComplete: true,
       status: 'ativo',
-      origem: 'hotmart',
+      origem: email.toLowerCase() === MASTER_EMAIL ? 'master' : 'hotmart',
+      ...(email.toLowerCase() === MASTER_EMAIL ? { isAdmin: true, role: 'master' } : {}),
       atualizadoEm: new Date().toISOString(),
     },
     { merge: true }
@@ -137,6 +139,9 @@ async function liberarAcesso(email, nome) {
 }
 
 async function revogarAcesso(email) {
+  if (String(email).toLowerCase() === MASTER_EMAIL) {
+    return { uid: null, protegido: 'master' };
+  }
   try {
     const user = await admin.auth().getUserByEmail(email);
     await admin.auth().updateUser(user.uid, { disabled: true });
