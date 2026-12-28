@@ -170,6 +170,6 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, evento, ...resultado });
   } catch (error) {
     console.error('Erro no webhook Hotmart:', error);
-    return res.status(500).json({ erro: 'interno' });
+    return res.status(500).json({ erro: 'interno', codigo: error.code || null, detalhe: String(error.message || '').slice(0, 200) });
   }
 }
