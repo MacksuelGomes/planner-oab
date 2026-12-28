@@ -253,3 +253,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ erro: 'erro interno', codigo: e.code || null });
   }
 }
+
+export { listarAcessos, adicionarAcesso, alternarAcesso, excluirAcesso };
