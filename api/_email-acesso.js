@@ -62,7 +62,7 @@ async function enviarViaSmtp(email, link) {
     host: EMAIL_HOST || 'smtp.gmail.com',
     port,
     secure: port === 465,
-    auth: { user: EMAIL_USER, pass: EMAIL_PASS },
+    auth: { user: String(EMAIL_USER).trim(), pass: String(EMAIL_PASS).replace(/\s/g, '') },
   });
   await transporter.sendMail({
     from: `"Meu Planner OAB" <${process.env.EMAIL_FROM || EMAIL_USER}>`,
