@@ -71,6 +71,12 @@ async function liberarAcesso(email, nome) {
       email,
       isComplete: true,
       status: 'ativo',
+      acessoAtePassar: {
+        ativo: true,
+        cicloExame: '48',
+        regra: 'Se não passar na 1ª fase, o acesso continua para o exame seguinte sem pagar de novo.',
+        marcadoEm: new Date().toISOString(),
+      },
       origem: email.toLowerCase() === MASTER_EMAIL ? 'master' : 'hotmart',
       ...(email.toLowerCase() === MASTER_EMAIL ? { isAdmin: true, role: 'master' } : {}),
       atualizadoEm: new Date().toISOString(),

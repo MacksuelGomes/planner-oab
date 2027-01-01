@@ -474,6 +474,19 @@ document.addEventListener('click', async (e) => {
                 await handleStartStudySession(btn.dataset.materia, qtd); break;
             case 'show-guided-planner': await abrirPlannerGuiado(); break;
             case 'show-hoje': await renderHoje(); break;
+            case 'show-premium': await renderPremium(); break;
+            case 'premium-diagnostico': await startDiagnostico40(); break;
+            case 'premium-tutor': await renderTutorErros(); break;
+            case 'premium-treino': await startTreinoDirigido(btn.dataset.materia); break;
+            case 'premium-audio': await renderAudioDia(); break;
+            case 'premium-audio-play': tocarAudioDia(); break;
+            case 'premium-audio-stop': if ('speechSynthesis' in window) speechSynthesis.cancel(); break;
+            case 'premium-aulas': renderAulas(); break;
+            case 'premium-flashcards': await renderFlashcards(); break;
+            case 'premium-flash-virar': premiumEstado.flashVirado = !premiumEstado.flashVirado; mostrarFlashcard(); break;
+            case 'premium-flash-errei': await responderFlashcard(false); break;
+            case 'premium-flash-acertei': await responderFlashcard(true); break;
+            case 'premium-acesso': await renderAcessoAtePassar(); break;
             case 'start-adaptativo': await handleStartAdaptativo(); break;
             case 'start-revisoes': await handleStartRevisoes(); break;
             case 'show-graficos': await renderGraficos(); break;
@@ -524,14 +537,14 @@ await Promise.all(escritas); };
 gravarProgresso().catch(e => console.error("Erro ao gravar progresso:", e));
 if (isSimuladoMode) { handleProximaQuestao(); return; } const feedbackArea = document.getElementById('quiz-feedback-area'); feedbackArea.classList.remove('hidden'); let feedbackClass = acertou ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'; let feedbackTitle = acertou ? 'Acertou! \u{1F389}' : 'Errou \u{1F614}'; if (acertou && isChute) { feedbackClass = 'bg-yellow-50 border-yellow-200'; feedbackTitle = 'Acertou (Chute) \u26A0\uFE0F'; } feedbackArea.innerHTML = `<div class="p-6 rounded-xl border ${feedbackClass}"><h3 class="font-bold ${acertou ? (isChute ? 'text-yellow-800' : 'text-green-800') : 'text-red-800'} mb-2 text-xl">${feedbackTitle}</h3><p class="text-gray-700 mb-2">A alternativa correta é a <strong>${correta.toUpperCase()}</strong>.</p>${questao.comentario ? `<div class="mt-4 p-4 bg-white/50 rounded text-sm text-gray-800 border border-gray-200"><strong>Comentário:</strong> ${questao.comentario}</div>` : ''}</div>`; feedbackArea.scrollIntoView({ behavior: 'smooth', block: 'center' }); const btn = document.getElementById('btn-quiz-action'); btn.textContent = "Próxima Questão \u2192"; btn.dataset.action = "proxima-questao"; btn.classList.replace('bg-gray-900', 'bg-blue-600'); }
 async function handleProximaQuestao() { quizIndexAtual++; const fimPorMeta = (quizReturnPath === 'menu' && quizIndexAtual >= metaQuestoesDoDia); if (quizIndexAtual >= quizQuestoes.length || fimPorMeta) { renderRelatorioFinal(); if (quizReturnPath === 'planner') { const user = auth.currentUser; const ref = doc(db, 'users', user.uid); getDoc(ref).then(snap => { updateDoc(ref, { cicloIndex: (snap.data().cicloIndex + 1) % CICLO_DE_ESTUDOS.length }); }); } } else { alternativaSelecionada = null; respostaConfirmada = false; renderQuizUI(); window.scrollTo(0,0); } }
-function renderRelatorioFinal() { salvarSessaoEHistorico(); const porMateria = {}; quizDetalhes.forEach(d => { porMateria[d.materia] = porMateria[d.materia] || {total:0,acertos:0}; porMateria[d.materia].total++; if(d.acertou) porMateria[d.materia].acertos++; }); const breakdown = Object.entries(porMateria).sort((a,b)=>(a[1].acertos/a[1].total)-(b[1].acertos/b[1].total)).map(([k,v])=>`<div class="flex justify-between py-2 border-b border-gray-100 text-sm"><span>${esc(nomeMateria(k))}</span><strong class="${v.acertos/v.total>=0.5?'text-green-600':'text-red-500'}">${v.acertos}/${v.total}</strong></div>`).join(''); const corte = quizEhSimulado ? `<p class="mt-4 font-bold ${quizReport.acertos>=40?'text-green-600':'text-red-500'}">${quizReport.acertos>=40?'Acima da linha de corte (40/80).':'Abaixo da linha de corte (40/80): faltam '+(40-quizReport.acertos)+' acertos.'}</p>` : ''; const perc = quizReport.total > 0 ? ((quizReport.acertos / quizReport.total) * 100).toFixed(0) : 0; appContent.innerHTML = `<div class="text-center max-w-md mx-auto pt-10"><h2 class="text-3xl font-bold text-gray-900 mb-2">Sessão Concluída!</h2><div class="grid grid-cols-3 gap-4 mb-8 mt-8"><div class="bg-green-50 p-4 rounded-xl border border-green-100"><p class="text-xs font-bold text-green-600 uppercase">Acertos</p><p class="text-3xl font-bold text-green-800">${quizReport.acertos}</p></div><div class="bg-red-50 p-4 rounded-xl border border-red-100"><p class="text-xs font-bold text-red-600 uppercase">Erros</p><p class="text-3xl font-bold text-red-800">${quizReport.erros}</p></div><div class="bg-blue-50 p-4 rounded-xl border border-blue-100"><p class="text-xs font-bold text-blue-600 uppercase">Taxa</p><p class="text-3xl font-bold text-blue-800">${perc}%</p></div></div>${corte}${breakdown?`<div class="text-left bg-white p-5 rounded-xl border border-gray-100 mb-6"><h3 class="font-bold text-gray-900 mb-2">Por matéria (pior → melhor)</h3>${breakdown}</div>`:''}<div class="grid grid-cols-2 gap-3 mb-3"><button data-action="start-revisoes" class="bg-red-600 text-white font-bold py-3 rounded-xl hover:bg-red-700">Revisões vencidas</button><button data-action="start-adaptativo" class="bg-purple-600 text-white font-bold py-3 rounded-xl hover:bg-purple-700">Adaptativo (20)</button></div><button data-action="show-hoje" class="w-full bg-blue-600 text-white font-bold py-3 rounded-xl mb-3 hover:bg-blue-700">Ver plano de hoje</button><button data-action="student-voltar-menu" class="w-full bg-gray-900 text-white font-bold py-4 rounded-xl shadow-lg hover:bg-black transition">Voltar ao Menu Principal</button></div>`; }
-function renderStudentDashboard(userData, stats, topTemas) { let temasHtml = topTemas.length > 0 ? `<ul class="space-y-3 mt-4">` + topTemas.map(t => `<li class="flex justify-between items-center text-sm border-b border-gray-100 pb-2"><span class="text-gray-700 truncate w-3/4">${t.nome}</span><span class="font-bold text-red-500 bg-red-50 px-2 py-0.5 rounded">${t.erros} erros</span></li>`).join('') + `</ul>` : `<p class="text-sm text-gray-400 mt-4 italic">Continue estudando para gerar seu Raio-X.</p>`; return `<header class="mb-8"><h1 class="text-3xl font-bold text-gray-900">Olá, <span class="text-blue-600">${userData.nome || 'Aluno'}</span>! 👋</h1><p class="text-gray-500">Sua preparação para a OAB continua.</p></header><div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8"><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Questões</p><p class="text-2xl font-bold text-gray-900 mt-1">${stats.totalResolvidas}</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Acertos</p><p class="text-2xl font-bold text-blue-600 mt-1">${stats.taxaGlobal}%</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Dias</p><p class="text-2xl font-bold text-gray-900 mt-1">${userData.totalDiasEstudo || 0}</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Sequência</p><p class="text-2xl font-bold text-orange-500 mt-1">🔥 ${userData.sequenciaDias || 0}</p></div></div><div class="grid md:grid-cols-3 gap-6"><div class="md:col-span-2 space-y-4"><h2 class="text-xl font-bold text-gray-800 mb-4">Menu de Estudos</h2><div data-action="show-guided-planner" class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 hover:border-blue-300 hover:shadow-md transition cursor-pointer flex items-center gap-4 group"><div class="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-2xl group-hover:scale-110 transition"><ion-icon name="calendar"></ion-icon></div><div><h3 class="text-lg font-bold text-gray-900 group-hover:text-blue-600 transition">Planner Guiado</h3><p class="text-sm text-gray-500">Ciclo automático: ${userData.metaDiaria || 20} questões/dia.</p></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-hoje" class="bg-blue-600 p-5 rounded-xl shadow-sm hover:shadow-md transition cursor-pointer text-white"><div class="text-2xl mb-2"><ion-icon name="today"></ion-icon></div><h3 class="font-bold">Hoje: diagnóstico e plano</h3><p class="text-sm text-blue-100">Fila do dia até a prova</p></div><div data-action="start-adaptativo" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-purple-300 hover:shadow-md transition cursor-pointer"><div class="text-purple-500 text-2xl mb-2"><ion-icon name="git-branch"></ion-icon></div><h3 class="font-bold text-gray-900">Adaptativo (20)</h3><p class="text-sm text-gray-500">Ponderado pelas suas fracas</p></div><div data-action="start-revisoes" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-red-300 hover:shadow-md transition cursor-pointer"><div class="text-red-500 text-2xl mb-2"><ion-icon name="repeat"></ion-icon></div><h3 class="font-bold text-gray-900">Revisão espaçada</h3><p class="text-sm text-gray-500">1 · 3 · 7 · 15 · 30 dias</p></div><div data-action="show-graficos" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-green-300 hover:shadow-md transition cursor-pointer"><div class="text-green-500 text-2xl mb-2"><ion-icon name="bar-chart"></ion-icon></div><h3 class="font-bold text-gray-900">Gráficos</h3><p class="text-sm text-gray-500">Matérias, constância, simulados</p></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-caderno-erros" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-red-200 hover:shadow-md transition cursor-pointer"><div class="text-red-500 text-2xl mb-2"><ion-icon name="alert-circle"></ion-icon></div><h3 class="font-bold text-gray-900">Caderno de Erros</h3></div><div data-action="show-caderno-acertos" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-green-200 hover:shadow-md transition cursor-pointer"><div class="text-green-500 text-2xl mb-2"><ion-icon name="checkmark-circle"></ion-icon></div><h3 class="font-bold text-gray-900">Caderno de Acertos</h3></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-simulados-menu" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-purple-200 hover:shadow-md transition cursor-pointer"><div class="text-purple-500 text-2xl mb-2"><ion-icon name="document-text"></ion-icon></div><h3 class="font-bold text-gray-900">Simulados</h3></div><div data-action="show-free-study" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-gray-300 hover:shadow-md transition cursor-pointer"><div class="text-gray-500 text-2xl mb-2"><ion-icon name="library"></ion-icon></div><h3 class="font-bold text-gray-900">Estudo Livre</h3></div></div></div><div class="space-y-6"><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100"><h3 class="text-lg font-bold text-gray-900 mb-4">Desempenho Geral</h3><div class="relative h-48 w-full"><canvas id="performanceChart"></canvas></div></div><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100"><div class="flex items-center gap-2 mb-2"><ion-icon name="warning" class="text-orange-500"></ion-icon><h3 class="text-lg font-bold text-gray-900">Pontos de Atenção</h3></div><p class="text-xs text-gray-500">Temas que você mais errou recentemente:</p>${temasHtml}</div><div class="text-center pt-2"><button data-action="resetar-desempenho" class="text-xs text-red-400 hover:text-red-600 font-medium">Resetar progresso</button></div></div></div>`; }
+function renderRelatorioFinal() { if (quizOrigem === 'diagnostico40') return relatorioDiagnostico40(); salvarSessaoEHistorico(); const porMateria = {}; quizDetalhes.forEach(d => { porMateria[d.materia] = porMateria[d.materia] || {total:0,acertos:0}; porMateria[d.materia].total++; if(d.acertou) porMateria[d.materia].acertos++; }); const breakdown = Object.entries(porMateria).sort((a,b)=>(a[1].acertos/a[1].total)-(b[1].acertos/b[1].total)).map(([k,v])=>`<div class="flex justify-between py-2 border-b border-gray-100 text-sm"><span>${esc(nomeMateria(k))}</span><strong class="${v.acertos/v.total>=0.5?'text-green-600':'text-red-500'}">${v.acertos}/${v.total}</strong></div>`).join(''); const corte = quizEhSimulado ? `<p class="mt-4 font-bold ${quizReport.acertos>=40?'text-green-600':'text-red-500'}">${quizReport.acertos>=40?'Acima da linha de corte (40/80).':'Abaixo da linha de corte (40/80): faltam '+(40-quizReport.acertos)+' acertos.'}</p>` : ''; const perc = quizReport.total > 0 ? ((quizReport.acertos / quizReport.total) * 100).toFixed(0) : 0; appContent.innerHTML = `<div class="text-center max-w-md mx-auto pt-10"><h2 class="text-3xl font-bold text-gray-900 mb-2">Sessão Concluída!</h2><div class="grid grid-cols-3 gap-4 mb-8 mt-8"><div class="bg-green-50 p-4 rounded-xl border border-green-100"><p class="text-xs font-bold text-green-600 uppercase">Acertos</p><p class="text-3xl font-bold text-green-800">${quizReport.acertos}</p></div><div class="bg-red-50 p-4 rounded-xl border border-red-100"><p class="text-xs font-bold text-red-600 uppercase">Erros</p><p class="text-3xl font-bold text-red-800">${quizReport.erros}</p></div><div class="bg-blue-50 p-4 rounded-xl border border-blue-100"><p class="text-xs font-bold text-blue-600 uppercase">Taxa</p><p class="text-3xl font-bold text-blue-800">${perc}%</p></div></div>${corte}${breakdown?`<div class="text-left bg-white p-5 rounded-xl border border-gray-100 mb-6"><h3 class="font-bold text-gray-900 mb-2">Por matéria (pior → melhor)</h3>${breakdown}</div>`:''}<div class="grid grid-cols-2 gap-3 mb-3"><button data-action="start-revisoes" class="bg-red-600 text-white font-bold py-3 rounded-xl hover:bg-red-700">Revisões vencidas</button><button data-action="start-adaptativo" class="bg-purple-600 text-white font-bold py-3 rounded-xl hover:bg-purple-700">Adaptativo (20)</button></div><button data-action="show-hoje" class="w-full bg-blue-600 text-white font-bold py-3 rounded-xl mb-3 hover:bg-blue-700">Ver plano de hoje</button><button data-action="student-voltar-menu" class="w-full bg-gray-900 text-white font-bold py-4 rounded-xl shadow-lg hover:bg-black transition">Voltar ao Menu Principal</button></div>`; }
+function renderStudentDashboard(userData, stats, topTemas) { let temasHtml = topTemas.length > 0 ? `<ul class="space-y-3 mt-4">` + topTemas.map(t => `<li class="flex justify-between items-center text-sm border-b border-gray-100 pb-2"><span class="text-gray-700 truncate w-3/4">${t.nome}</span><span class="font-bold text-red-500 bg-red-50 px-2 py-0.5 rounded">${t.erros} erros</span></li>`).join('') + `</ul>` : `<p class="text-sm text-gray-400 mt-4 italic">Continue estudando para gerar seu Raio-X.</p>`; return `<header class="mb-8"><h1 class="text-3xl font-bold text-gray-900">Olá, <span class="text-blue-600">${userData.nome || 'Aluno'}</span>! 👋</h1><p class="text-gray-500">Sua preparação para a OAB continua.</p></header><div data-action="show-premium" class="bg-gray-900 text-white p-6 rounded-2xl shadow-lg mb-8 cursor-pointer hover:shadow-xl transition"><p class="text-xs font-bold tracking-widest text-yellow-400">PACOTE PREMIUM INCLUÍDO</p><h3 class="text-xl font-bold mt-1">Diagnóstico dos 40 pontos + tutor de erros + revisão em áudio</h3><p class="text-sm text-gray-300 mt-1">Aulas curtas, flashcards de lei seca e acesso até passar. Toque para abrir.</p></div><div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8"><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Questões</p><p class="text-2xl font-bold text-gray-900 mt-1">${stats.totalResolvidas}</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Acertos</p><p class="text-2xl font-bold text-blue-600 mt-1">${stats.taxaGlobal}%</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Dias</p><p class="text-2xl font-bold text-gray-900 mt-1">${userData.totalDiasEstudo || 0}</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Sequência</p><p class="text-2xl font-bold text-orange-500 mt-1">🔥 ${userData.sequenciaDias || 0}</p></div></div><div class="grid md:grid-cols-3 gap-6"><div class="md:col-span-2 space-y-4"><h2 class="text-xl font-bold text-gray-800 mb-4">Menu de Estudos</h2><div data-action="show-guided-planner" class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 hover:border-blue-300 hover:shadow-md transition cursor-pointer flex items-center gap-4 group"><div class="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-2xl group-hover:scale-110 transition"><ion-icon name="calendar"></ion-icon></div><div><h3 class="text-lg font-bold text-gray-900 group-hover:text-blue-600 transition">Planner Guiado</h3><p class="text-sm text-gray-500">Ciclo automático: ${userData.metaDiaria || 20} questões/dia.</p></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-hoje" class="bg-blue-600 p-5 rounded-xl shadow-sm hover:shadow-md transition cursor-pointer text-white"><div class="text-2xl mb-2"><ion-icon name="today"></ion-icon></div><h3 class="font-bold">Hoje: diagnóstico e plano</h3><p class="text-sm text-blue-100">Fila do dia até a prova</p></div><div data-action="start-adaptativo" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-purple-300 hover:shadow-md transition cursor-pointer"><div class="text-purple-500 text-2xl mb-2"><ion-icon name="git-branch"></ion-icon></div><h3 class="font-bold text-gray-900">Adaptativo (20)</h3><p class="text-sm text-gray-500">Ponderado pelas suas fracas</p></div><div data-action="start-revisoes" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-red-300 hover:shadow-md transition cursor-pointer"><div class="text-red-500 text-2xl mb-2"><ion-icon name="repeat"></ion-icon></div><h3 class="font-bold text-gray-900">Revisão espaçada</h3><p class="text-sm text-gray-500">1 · 3 · 7 · 15 · 30 dias</p></div><div data-action="show-graficos" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-green-300 hover:shadow-md transition cursor-pointer"><div class="text-green-500 text-2xl mb-2"><ion-icon name="bar-chart"></ion-icon></div><h3 class="font-bold text-gray-900">Gráficos</h3><p class="text-sm text-gray-500">Matérias, constância, simulados</p></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-caderno-erros" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-red-200 hover:shadow-md transition cursor-pointer"><div class="text-red-500 text-2xl mb-2"><ion-icon name="alert-circle"></ion-icon></div><h3 class="font-bold text-gray-900">Caderno de Erros</h3></div><div data-action="show-caderno-acertos" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-green-200 hover:shadow-md transition cursor-pointer"><div class="text-green-500 text-2xl mb-2"><ion-icon name="checkmark-circle"></ion-icon></div><h3 class="font-bold text-gray-900">Caderno de Acertos</h3></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-simulados-menu" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-purple-200 hover:shadow-md transition cursor-pointer"><div class="text-purple-500 text-2xl mb-2"><ion-icon name="document-text"></ion-icon></div><h3 class="font-bold text-gray-900">Simulados</h3></div><div data-action="show-free-study" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-gray-300 hover:shadow-md transition cursor-pointer"><div class="text-gray-500 text-2xl mb-2"><ion-icon name="library"></ion-icon></div><h3 class="font-bold text-gray-900">Estudo Livre</h3></div></div></div><div class="space-y-6"><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100"><h3 class="text-lg font-bold text-gray-900 mb-4">Desempenho Geral</h3><div class="relative h-48 w-full"><canvas id="performanceChart"></canvas></div></div><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100"><div class="flex items-center gap-2 mb-2"><ion-icon name="warning" class="text-orange-500"></ion-icon><h3 class="text-lg font-bold text-gray-900">Pontos de Atenção</h3></div><p class="text-xs text-gray-500">Temas que você mais errou recentemente:</p>${temasHtml}</div><div class="text-center pt-2"><button data-action="resetar-desempenho" class="text-xs text-red-400 hover:text-red-600 font-medium">Resetar progresso</button></div></div></div>`; }
 function renderFreeStudyMenu() { const botoes = Object.keys(MATERIA_VARIACOES).map(key => { const nomeBonito = MATERIA_VARIACOES[key][0]; return `<button data-action="start-study-session" data-materia="${key}" data-source="freestudy" class="p-4 bg-white border border-gray-200 rounded-xl hover:border-blue-500 hover:shadow-md transition text-left flex items-center gap-3 group"><div class="w-2 h-2 rounded-full bg-blue-500 group-hover:scale-125 transition"></div><span class="font-medium text-gray-700 group-hover:text-blue-700">${nomeBonito}</span></button>`; }).join(''); return `<div class="max-w-4xl mx-auto"><button data-action="student-voltar-menu" class="mb-6 text-gray-500 hover:text-gray-900 flex items-center gap-2"><ion-icon name="arrow-back"></ion-icon> Voltar</button><h2 class="text-2xl font-bold text-gray-900 mb-6">Escolha uma Matéria</h2><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">${botoes}</div></div>`; }
 function renderSimuladosMenu() { function toRoman(num) { const lookup = {M:1000,CM:900,D:500,CD:400,C:100,XC:90,L:50,XL:40,X:10,IX:9,V:5,IV:4,I:1}; let roman = ''; for (let i in lookup) { while (num >= lookup[i]) { roman += i; num -= lookup[i]; } } return roman; } let optionsHtml = '<option value="">Selecione...</option><option value="ineditas,Inéditas">Questões Inéditas (100)</option>'; for (let i = 47; i >= 28; i--) { const rom = toRoman(i); optionsHtml += `<option value="${i},${rom}">Exame ${rom}</option>`; } return `<button data-action="student-voltar-menu" class="mb-6 text-gray-500 hover:text-gray-900 flex items-center gap-2"><ion-icon name="arrow-back"></ion-icon> Voltar</button><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 max-w-lg mx-auto mt-8"><h2 class="text-2xl font-bold text-gray-800 mb-6">Simulados</h2><label class="block text-sm font-medium text-gray-700 mb-2">Por Edição</label><select id="select-simulado-edicao" class="w-full p-3 border border-gray-300 rounded-lg mb-4">${optionsHtml}</select><div class="mb-6 bg-gray-50 p-3 rounded border border-gray-200"><label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="chk-modo-real" class="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"><span class="text-sm font-bold text-gray-800">🛡️ Modo Prova Real</span></label><p class="text-xs text-gray-500 ml-6 mt-1">Sem feedback imediato. Resultado só no final.</p></div><button data-action="start-simulado-edicao-dropdown" class="w-full bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700 mb-6">Iniciar Edição</button><hr class="mb-6"><button data-action="start-simulado-assertivo" class="w-full bg-purple-600 text-white py-3 rounded-lg font-bold hover:bg-purple-700">Simulado Assertivo (80 Questões)</button></div>`; }
 function renderPlanner_TarefaDoDia(userData, cicloIndex) { const materiaKey = CICLO_DE_ESTUDOS[cicloIndex] || CICLO_DE_ESTUDOS[0]; const nomeMateria = MATERIA_VARIACOES[materiaKey] ? MATERIA_VARIACOES[materiaKey][0] : materiaKey; return `<button data-action="student-voltar-menu" class="mb-6 text-gray-500 hover:text-gray-900 flex items-center gap-2"><ion-icon name="arrow-back"></ion-icon> Voltar</button><div class="bg-white p-8 rounded-2xl border-l-8 border-blue-500 shadow-lg max-w-2xl mx-auto mt-10"><h2 class="text-3xl font-bold text-gray-900 mb-2">Meta de Hoje</h2><div class="flex items-center gap-4 mb-8 mt-6"><div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 text-3xl"><ion-icon name="target"></ion-icon></div><div><p class="text-sm text-gray-500 uppercase font-bold">Matéria do Ciclo</p><p class="text-2xl font-bold text-blue-600 capitalize">${nomeMateria}</p></div></div><button data-action="start-study-session" data-materia="${materiaKey}" data-quantidade="${userData.metaDiaria || 20}" data-source="planner" class="w-full bg-blue-600 text-white py-4 rounded-xl text-xl font-bold hover:bg-blue-700 transition shadow-lg">Iniciar ${userData.metaDiaria || 20} Questões</button></div>`; }
 function renderPlannerSetupForm() { return `<div class="bg-white p-8 rounded-lg shadow-xl border border-gray-200 max-w-lg mx-auto mt-10"><h2 class="text-2xl font-bold text-gray-900 mb-4">Configurar Planner</h2><p class="text-gray-600 mb-6">Quantas questões você quer fazer por dia?</p><form id="form-planner-setup" class="space-y-4"><input type="number" id="metaDiaria" min="5" value="20" required class="w-full px-4 py-2 border rounded-lg"><button type="submit" class="w-full px-4 py-2 text-lg font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-700">Salvar e Iniciar</button></form></div>`; }
 function renderLoadingState() { return `<div class="flex items-center justify-center h-full p-20"><div class="spinner"></div></div>`; }
-function setupNavigation() { const buttons = document.querySelectorAll('.nav-button'); buttons.forEach(btn => { btn.onclick = (e) => { e.preventDefault(); buttons.forEach(b => b.classList.remove('active', 'border-blue-600', 'text-blue-600')); btn.classList.add('active', 'border-blue-600', 'text-blue-600'); const viewName = btn.dataset.view; if (viewName === 'dashboard') loadDashboard(auth.currentUser); else if (viewName === 'ciclo') abrirPlannerGuiado(); else if (viewName === 'hoje') renderHoje(); else if (viewName === 'revisoes') handleStartRevisoes(); else if (viewName === 'graficos') renderGraficos(); else if (viewName === 'simulados') { quizReturnPath = 'simulados'; appContent.innerHTML = renderSimuladosMenu(); } }; }); }
+function setupNavigation() { const buttons = document.querySelectorAll('.nav-button'); buttons.forEach(btn => { btn.onclick = (e) => { e.preventDefault(); buttons.forEach(b => b.classList.remove('active', 'border-blue-600', 'text-blue-600')); btn.classList.add('active', 'border-blue-600', 'text-blue-600'); const viewName = btn.dataset.view; if (viewName === 'dashboard') loadDashboard(auth.currentUser); else if (viewName === 'ciclo') abrirPlannerGuiado(); else if (viewName === 'hoje') renderHoje(); else if (viewName === 'premium') renderPremium(); else if (viewName === 'revisoes') handleStartRevisoes(); else if (viewName === 'graficos') renderGraficos(); else if (viewName === 'simulados') { quizReturnPath = 'simulados'; appContent.innerHTML = renderSimuladosMenu(); } }; }); }
 
 
 // --- [ 7. MELHORIAS: DIAGNÓSTICO, PLANO, ADAPTATIVO, REVISÃO ESPAÇADA, GRÁFICOS ] ---
@@ -743,3 +756,294 @@ async function salvarSessaoEHistorico() {
         if (quizEhSimulado) await addDoc(collection(db, 'users', uid, 'simulados_historico'), { data: dataISO(new Date()), titulo: quizTitle, total: quizReport.total, acertos: quizReport.acertos, erros: quizReport.erros, porMateria, criadoEm: Timestamp.now() });
     } catch (e) { console.error('Erro ao salvar sessão:', e); }
 }
+
+
+// ===== PACOTE PREMIUM (01/01/2027): diagnóstico 40 pontos, tutor de erros,
+// revisão em áudio, aulas curtas, flashcards de lei seca, acesso até passar =====
+const PESOS_PROVA = { etica:8, constitucional:7, civil:7, processo_civil:7, penal:6, processo_penal:6, administrativo:6, tributario:5, trabalho:5, processo_trabalho:5, empresarial:5, humanos:3, consumidor:2, ambiental:2, eca:2, internacional:2, filosofia:2 };
+const DIAG_DISTRIBUICAO = { etica:2, constitucional:2, civil:2, processo_civil:2, penal:2, processo_penal:1, administrativo:1, tributario:1, trabalho:1, processo_trabalho:1, empresarial:1, humanos:1, consumidor:1, ambiental:1, eca:1 };
+const DATA_PROVA_PADRAO = '2027-01-10';
+const AULAS_REVISAO = [
+  { materia:'etica', titulo:'Publicidade na advocacia: o que pode e o que não pode', yt:'A81JLFXuzAE' },
+  { materia:'etica', titulo:'Sigilo profissional: até onde vai', yt:'PaMrbZZ8Cb0' },
+  { materia:'etica', titulo:'Honorários quota litis sem cair na pegadinha', yt:'pxS1a0astZE' },
+  { materia:'etica', titulo:'Incompatibilidade x impedimento', yt:'DVw0ISQ9zJ0' },
+  { materia:'constitucional', titulo:'HC, HD e MS: qual remédio usar', yt:'ZT2tUJrRq1E' },
+  { materia:'constitucional', titulo:'ADI, ADC e ADPF pelo art. 103 da CF', yt:'DivGaGNpZLM' },
+  { materia:'constitucional', titulo:'Cláusulas pétreas que a FGV cobra', yt:'cl6LfW6KMUc' },
+  { materia:'constitucional', titulo:'Competências: União, estados e municípios', yt:'Dy4bVqo1pPY' },
+  { materia:'trabalho', titulo:'Prescrição intercorrente — art. 11-A da CLT', yt:'eej8C2bxqoA' },
+  { materia:'trabalho', titulo:'Art. 477 da CLT: prazo e multa rescisória', yt:'dDZNuu8f4rM' },
+  { materia:'trabalho', titulo:'Estabilidade da gestante no contrato de experiência', yt:'Bc-WoWCLkv8' },
+  { materia:'trabalho', titulo:'Erro que zera a peça trabalhista', yt:'KHjlCE85pag' }
+];
+const FLASHCARDS_LEI_SECA = [
+  ['etica','Estatuto da OAB, art. 34','O que configura infração disciplinar por publicidade?','Publicidade imoderada ou que capte clientela de forma mercantilizada; a publicidade deve ser discreta e informativa (Provimento 205/2021).'],
+  ['etica','Estatuto da OAB, art. 36','Qual a sanção por violar sigilo profissional sem justa causa?','Censura (art. 36, I), podendo virar suspensão na reincidência. Sigilo é dever mesmo após o fim do mandato.'],
+  ['etica','Estatuto da OAB, art. 28','Quem é incompatível com a advocacia?','Membros do Judiciário/MP, policiais, militares da ativa, entre outros do art. 28 — incompatibilidade é proibição total, diferente de impedimento (parcial, art. 30).'],
+  ['etica','Estatuto da OAB, art. 22','Honorários quota litis têm limite?','Sim: somados aos de sucumbência, não podem superar o proveito econômico do cliente.'],
+  ['constitucional','CF, art. 5º, LXVIII','Quando cabe habeas corpus?','Para proteger liberdade de locomoção ameaçada ou violada por ilegalidade ou abuso de poder. É gratuito.'],
+  ['constitucional','CF, art. 5º, LXX','Quem pode impetrar mandado de segurança coletivo?','Partido político com representação no Congresso, organização sindical, entidade de classe ou associação legalmente constituída há pelo menos 1 ano.'],
+  ['constitucional','CF, art. 60, §4º','Quais são as cláusulas pétreas?','Forma federativa, voto direto/secreto/universal/periódico, separação de poderes e direitos e garantias individuais.'],
+  ['constitucional','CF, art. 103','Quem pode propor ADI?','Presidente, Mesas do Senado/Câmara, PGR, OAB, partido com representação no Congresso, confederação sindical ou entidade de classe nacional, governadores e Mesas das Assembleias.'],
+  ['civil','CC, art. 205','Prescrição geral no Código Civil?','10 anos, quando a lei não fixar prazo menor.'],
+  ['civil','CC, art. 206, §3º','Prescrição de reparação civil?','3 anos.'],
+  ['civil','CC, art. 927','Responsabilidade civil objetiva: quando?','Nos casos especificados em lei ou quando a atividade normalmente desenvolvida implicar risco para os direitos de outrem.'],
+  ['civil','CC, art. 166 x 171','Nulidade x anulabilidade?','Nulo: vício grave (objeto ilícito, forma proibida) — não convalesce. Anulável: incapacidade relativa, erro, dolo, coação — pode ser confirmado.'],
+  ['processo_civil','CPC, art. 335','Prazo para contestar?','15 dias, contados conforme o art. 231 (citação).'],
+  ['processo_civil','CPC, art. 1.009','Recurso contra sentença?','Apelação, no prazo de 15 dias.'],
+  ['processo_civil','CPC, art. 300','Requisitos da tutela de urgência?','Probabilidade do direito + perigo de dano ou risco ao resultado útil do processo.'],
+  ['processo_civil','CPC, art. 85','Honorários de sucumbência: faixa geral?','Entre 10% e 20% sobre condenação, proveito econômico ou valor da causa.'],
+  ['penal','CP, art. 14','Tentativa x crime consumado?','Tentativa: execução iniciada, não consuma por circunstâncias alheias à vontade. Pena reduzida de 1/3 a 2/3.'],
+  ['penal','CP, art. 109','Prescrição pela pena máxima de 8 anos?','12 anos (pena >4 e ≤8 anos).'],
+  ['penal','CP, art. 121, §2º','Homicídio qualificado: pena?','Reclusão de 12 a 30 anos.'],
+  ['penal','CP, art. 33','Regime inicial para pena >8 anos?','Fechado. De 4 a 8, semiaberto (se não reincidente); até 4, aberto.'],
+  ['processo_penal','CPP, art. 312','Requisitos da prisão preventiva?','Prova da materialidade + indício suficiente de autoria + garantia da ordem pública/econômica, conveniência da instrução ou assegurar aplicação da lei penal.'],
+  ['processo_penal','CPP, art. 593','Recurso contra sentença do júri?','Apelação, em hipóteses taxativas do art. 593, III.'],
+  ['administrativo','Lei 8.112/90, art. 22','Estabilidade do servidor federal?','Após 3 anos de efetivo exercício e aprovação em avaliação especial de desempenho.'],
+  ['administrativo','CF, art. 37, XXI','Licitação é regra?','Sim, ressalvados os casos especificados em lei (dispensa e inexigibilidade — Lei 14.133/2021).'],
+  ['tributario','CTN, art. 150, III, b','Anterioridade tributária?','É vedado cobrar tributo no mesmo exercício financeiro da lei que o instituiu ou aumentou, com exceções constitucionais.'],
+  ['tributario','CTN, art. 173','Decadência tributária?','5 anos para constituir o crédito pelo lançamento.'],
+  ['trabalho','CLT, art. 477, §6º','Prazo das verbas rescisórias?','Até 10 dias contados do término do contrato. Atraso gera multa do §8º.'],
+  ['trabalho','CLT, art. 11','Prescrição trabalhista?','5 anos até o limite de 2 anos após o fim do contrato.'],
+  ['trabalho','CLT, art. 62, II','Quem não tem controle de jornada?','Gerentes com poderes de gestão e salário com gratificação de 40% ou mais, entre outros do art. 62.'],
+  ['processo_trabalho','CLT, art. 790, §3º','Justiça gratuita na Justiça do Trabalho?','Para quem recebe até 40% do teto do RGPS ou comprova insuficiência.'],
+  ['processo_trabalho','CLT, art. 895','Recurso ordinário: prazo?','8 dias.'],
+  ['empresarial','CC, art. 966','Quem é empresário?','Quem exerce profissionalmente atividade econômica organizada para produção ou circulação de bens ou serviços.'],
+  ['empresarial','Lei 11.101/2005, art. 6º','Efeito do deferimento da recuperação judicial?','Suspensão das ações e execuções contra o devedor por 180 dias (stay period).'],
+  ['humanos','CF, art. 5º, §3º','Tratado de direitos humanos aprovado como emenda?','Se aprovado em 2 turnos por 3/5 de cada Casa, equivale a emenda constitucional.'],
+  ['consumidor','CDC, art. 26','Prazo para reclamar de vício aparente?','30 dias (produto/serviço não durável) e 90 dias (durável).'],
+  ['ambiental','CF, art. 225','Responsabilidade por dano ambiental?','Objetiva: quem degrada repara, independentemente de culpa (teoria do risco integral na jurisprudência).'],
+  ['eca','ECA, art. 2º','Criança x adolescente?','Criança: até 12 anos incompletos. Adolescente: de 12 a 18 anos.'],
+  ['internacional','CF, art. 12','Brasileiro nato: quem é?','Nascido no Brasil (salvo filho de estrangeiro a serviço do país), filho de brasileiro no exterior registrado, ou filho de brasileiro a serviço do Brasil.'],
+  ['filosofia','Kelsen','Norma fundamental (Grundnorm)?','Pressuposto lógico que fundamenta a validade de todo o ordenamento na Teoria Pura do Direito.']
+];
+let premiumEstado = { diagDetalhes: [], flashcards: [], flashIdx: 0, flashVirado: false, audioTexto: '' };
+
+function diasAteProva(userData) {
+  const data = (userData && userData.planoOAB && userData.planoOAB.dataProva) || DATA_PROVA_PADRAO;
+  return Math.ceil((new Date(data + 'T12:00:00') - new Date()) / 86400000);
+}
+async function garantirAcessoAtePassar() {
+  try {
+    const ref = doc(db, 'users', auth.currentUser.uid);
+    const snap = await getDoc(ref); const u = snap.data() || {};
+    if (!u.acessoAtePassar) await updateDoc(ref, { acessoAtePassar: { ativo: true, cicloExame: '48', regra: 'Se não passar na 1ª fase, o acesso continua para o exame seguinte sem pagar de novo.', marcadoEm: new Date().toISOString() } });
+    return u;
+  } catch (e) { return {}; }
+}
+async function renderPremium() {
+  appContent.innerHTML = renderLoadingState();
+  const uid = auth.currentUser.uid;
+  const [userData, progresso, errosSnap] = await Promise.all([
+    garantirAcessoAtePassar(), getProgressoMap(uid),
+    getDocs(query(collection(db, 'users', uid, 'questoes_erradas'), limit(300))).catch(() => ({ size: 0 }))
+  ]);
+  const dias = diasAteProva(userData);
+  const proj = projecao40(progresso);
+  const card = (action, titulo, texto, cor) => `<button data-action="${action}" class="text-left bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:shadow-md transition"><h3 class="font-bold text-gray-900">${titulo}</h3><p class="text-sm text-gray-500 mt-1">${texto}</p></button>`;
+  appContent.innerHTML = `<div class="max-w-5xl mx-auto space-y-6">
+    <header><p class="text-xs font-bold tracking-widest text-yellow-600">PACOTE PREMIUM · INCLUÍDO NO SEU ACESSO</p>
+    <h1 class="text-3xl font-bold text-gray-900 mt-1">Reta final com diagnóstico, tutor e revisão</h1>
+    <p class="text-gray-500">Prova em ${dias >= 0 ? dias + ' dia(s)' : 'data a atualizar'} · projeção atual ${proj === null ? 'sem dados ainda' : '≈ ' + proj + '/80'} · linha de corte 40/80 · ${errosSnap.size || 0} erro(s) no caderno.</p></header>
+    <div class="grid md:grid-cols-2 gap-4">
+      ${card('premium-diagnostico','Diagnóstico dos 40 pontos','20 questões na proporção da prova. Resultado com projeção em 80, onde você perde ponto e plano até a prova.')}
+      ${card('premium-tutor','Tutor de erros','Lê o padrão dos seus erros por matéria e tema, explica a confusão e monta treino dirigido.')}
+      ${card('premium-audio','Revisão em áudio','Áudio curto do dia, gerado do seu plano e dos seus erros, para ouvir no celular ou no ônibus.')}
+      ${card('premium-aulas','Aulas curtas de revisão','Vídeos curtos por tema que mais cai, organizados por disciplina de maior peso.')}
+      ${card('premium-flashcards','Flashcards de lei seca','Artigos que mais caem, com revisão espaçada: errou, volta antes.')}
+      ${card('premium-acesso','Acesso até passar','Se não passar na 1ª fase, seu acesso continua para o exame seguinte sem pagar de novo.')}
+    </div>
+    <p class="text-xs text-gray-400">Orientação de estudo a partir do seu desempenho. Sem promessa de aprovação.</p></div>`;
+}
+function projecao40(progresso) {
+  let soma = 0, pesoComDados = 0;
+  for (const [k, peso] of Object.entries(PESOS_PROVA)) {
+    const p = progresso[k];
+    if (p && p.resolvidas >= 3) { soma += peso * (p.acertos / p.resolvidas); pesoComDados += peso; }
+  }
+  if (!pesoComDados) return null;
+  return Math.round(soma / pesoComDados * 80);
+}
+async function startDiagnostico40() {
+  appContent.innerHTML = renderLoadingState();
+  try {
+    const lotes = await Promise.all(Object.entries(DIAG_DISTRIBUICAO).map(([k, n]) => buscarQuestoesMateria(k, n)));
+    const questoes = embaralhar(lotes.flat());
+    if (questoes.length < 10) { appContent.innerHTML = '<p class="text-center p-10">Banco indisponível no momento. Tente de novo.</p>'; return; }
+    quizOrigem = 'diagnostico40'; quizReturnPath = 'premium'; metaQuestoesDoDia = questoes.length;
+    iniciarQuiz(questoes, 'Diagnóstico dos 40 pontos', null, false);
+  } catch (e) { appContent.innerHTML = `<p class="text-red-500 text-center mt-10">Erro: ${esc(e.message)}</p>`; }
+}
+function relatorioDiagnostico40() {
+  const porMateria = {};
+  quizDetalhes.forEach(d => { porMateria[d.materia] = porMateria[d.materia] || { total: 0, acertos: 0 }; porMateria[d.materia].total++; if (d.acertou) porMateria[d.materia].acertos++; });
+  let proj = 0, pesoTotal = 0; const perdas = [];
+  for (const [k, peso] of Object.entries(PESOS_PROVA)) {
+    const m = porMateria[k];
+    const taxa = m ? m.acertos / m.total : 0.5;
+    proj += peso * taxa; pesoTotal += peso;
+    perdas.push({ k, peso, taxa, perda: peso * (1 - taxa), testada: !!m });
+  }
+  const proj80 = Math.round(proj / pesoTotal * 80);
+  const foco = perdas.filter(p => p.testada).sort((a, b) => b.perda - a.perda).slice(0, 4);
+  const dias = Math.max(1, diasAteProva({}));
+  const plano = foco.map((f, i) => `<div class="flex justify-between py-2 border-b border-gray-100 text-sm"><span><strong>Dia ${Math.min(dias, i + 1)}:</strong> ${esc(nomeMateria(f.k))} — treino dirigido + flashcards</span><span class="text-red-500 font-bold">−${f.perda.toFixed(1)} pts potenciais</span></div>`).join('');
+  const linhas = perdas.filter(p => p.testada).sort((a, b) => b.perda - a.perda).map(p => `<div class="flex justify-between py-2 border-b border-gray-100 text-sm"><span>${esc(nomeMateria(p.k))} <span class="text-gray-400">(vale ${p.peso} na prova)</span></span><strong class="${p.taxa >= 0.5 ? 'text-green-600' : 'text-red-500'}">${Math.round(p.taxa * 100)}%</strong></div>`).join('');
+  appContent.innerHTML = `<div class="max-w-2xl mx-auto space-y-6">
+    <header class="text-center"><h2 class="text-3xl font-bold text-gray-900">Diagnóstico dos 40 pontos</h2>
+    <p class="text-6xl font-black ${proj80 >= 40 ? 'text-green-600' : 'text-red-500'} mt-4">≈ ${proj80}<span class="text-2xl text-gray-400">/80</span></p>
+    <p class="font-bold ${proj80 >= 40 ? 'text-green-600' : 'text-red-500'}">${proj80 >= 40 ? 'Projeção acima da linha de corte (40). Mantenha e proteja os pontos.' : 'Projeção abaixo da linha de corte: faltam ≈ ' + (40 - proj80) + ' acertos. O plano abaixo ataca onde o ponto está mais barato.'}</p>
+    <p class="text-xs text-gray-400 mt-2">Projeção ponderada pelo peso real de cada disciplina, a partir de ${quizReport.total} questões. Estimativa de estudo, sem promessa de aprovação.</p></header>
+    <div class="bg-white p-6 rounded-xl border border-gray-100"><h3 class="font-bold mb-2">Onde você perde ponto</h3>${linhas}</div>
+    <div class="bg-white p-6 rounded-xl border border-gray-100"><h3 class="font-bold mb-2">Plano de reta final (próximos ${Math.min(dias, 4)} dias de foco)</h3>${plano}
+    <p class="text-sm text-gray-500 mt-3">Depois do foco: revisão espaçada dos erros todo dia e 1 simulado de 80 antes da prova.</p></div>
+    <div class="grid grid-cols-2 gap-3"><button data-action="premium-tutor" class="bg-gray-900 text-white font-bold py-3 rounded-xl">Ver tutor de erros</button>
+    <button data-action="premium-audio" class="bg-blue-600 text-white font-bold py-3 rounded-xl">Ouvir revisão do dia</button></div>
+    <button data-action="show-premium" class="w-full text-gray-500 font-medium">Voltar ao Pacote Premium</button></div>`;
+  salvarSessaoEHistorico();
+}
+async function renderTutorErros() {
+  appContent.innerHTML = renderLoadingState();
+  const uid = auth.currentUser.uid;
+  const [errosSnap, temas] = await Promise.all([
+    getDocs(query(collection(db, 'users', uid, 'questoes_erradas'), limit(300))),
+    getTopTemasComErro(uid)
+  ]);
+  const erros = []; errosSnap.forEach(d => erros.push({ ...d.data(), id: d.id }));
+  if (!erros.length) {
+    appContent.innerHTML = `<div class="max-w-lg mx-auto bg-white p-8 rounded-xl border border-gray-100 text-center mt-10"><h2 class="text-2xl font-bold mb-2">Tutor de erros</h2><p class="text-gray-500 mb-6">Ainda não há erros registrados. Faça o diagnóstico dos 40 pontos e o tutor passa a enxergar o seu padrão.</p><button data-action="premium-diagnostico" class="bg-gray-900 text-white font-bold py-3 px-6 rounded-lg">Fazer diagnóstico</button></div>`;
+    return;
+  }
+  const porMateria = {}, porTema = {};
+  erros.forEach(q => { const k = materiaKeyDe(q); porMateria[k] = (porMateria[k] || 0) + 1; if (q.tema) porTema[q.tema] = (porTema[q.tema] || 0) + 1; });
+  const materiasOrdenadas = Object.entries(porMateria).sort((a, b) => (b[1] * (PESOS_PROVA[b[0]] || 2)) - (a[1] * (PESOS_PROVA[a[0]] || 2)));
+  const [materiaFoco, qtdFoco] = materiasOrdenadas[0];
+  const exemplos = erros.filter(q => materiaKeyDe(q) === materiaFoco && q.comentario).slice(0, 3);
+  const temasHtml = temas.length ? temas.map(t => `<div class="flex justify-between py-2 border-b border-gray-100 text-sm"><span>${esc(t.nome)}</span><strong class="text-red-500">${t.erros} erros</strong></div>`).join('') : '<p class="text-sm text-gray-500">Sem temas nomeados ainda; o foco abaixo é por disciplina.</p>';
+  const exemplosHtml = exemplos.length ? exemplos.map(q => `<div class="p-4 bg-gray-50 rounded-lg border border-gray-100 text-sm"><p class="font-bold text-gray-800">${esc(q.tema || nomeMateria(materiaFoco))}</p><p class="text-gray-600 mt-1">${esc(String(q.comentario).slice(0, 420))}</p></div>`).join('') : '<p class="text-sm text-gray-500">As questões erradas desta disciplina não trazem comentário no banco; o treino dirigido abaixo usa questões novas da mesma disciplina.</p>';
+  appContent.innerHTML = `<div class="max-w-3xl mx-auto space-y-6">
+    <header><h2 class="text-3xl font-bold text-gray-900">Tutor de erros</h2>
+    <p class="text-gray-500">Seu padrão hoje: <strong class="text-red-500">${qtdFoco} erro(s) em ${esc(nomeMateria(materiaFoco))}</strong>, disciplina que vale ${PESOS_PROVA[materiaFoco] || 2} questões na prova. É onde o próximo ponto está mais barato.</p></header>
+    <div class="bg-white p-6 rounded-xl border border-gray-100"><h3 class="font-bold mb-2">Temas que mais derrubam você</h3>${temasHtml}</div>
+    <div class="bg-white p-6 rounded-xl border border-gray-100 space-y-3"><h3 class="font-bold">A confusão, explicada pelos comentários do banco</h3>${exemplosHtml}</div>
+    <div class="grid grid-cols-2 gap-3">
+      <button data-action="premium-treino" data-materia="${materiaFoco}" class="bg-red-600 text-white font-bold py-3 rounded-xl">Treino dirigido: ${esc(nomeMateria(materiaFoco))} (10)</button>
+      <button data-action="premium-flashcards" class="bg-gray-900 text-white font-bold py-3 rounded-xl">Flashcards de lei seca</button>
+    </div>
+    <button data-action="show-premium" class="w-full text-gray-500 font-medium">Voltar ao Pacote Premium</button></div>`;
+}
+async function startTreinoDirigido(materiaKey) {
+  appContent.innerHTML = renderLoadingState();
+  const questoes = await buscarQuestoesMateria(materiaKey, 10);
+  quizOrigem = 'tutor'; quizReturnPath = 'premium'; metaQuestoesDoDia = questoes.length;
+  iniciarQuiz(questoes, 'Treino dirigido: ' + nomeMateria(materiaKey), null, false);
+}
+async function montarTextoAudio() {
+  const uid = auth.currentUser.uid;
+  const [progresso, temas, userSnap] = await Promise.all([getProgressoMap(uid), getTopTemasComErro(uid), getDoc(doc(db, 'users', uid))]);
+  const userData = userSnap.data() || {};
+  const dias = diasAteProva(userData);
+  const proj = projecao40(progresso);
+  const fracas = Object.entries(PESOS_PROVA).map(([k, peso]) => ({ k, peso, p: progresso[k] }))
+    .filter(x => x.p && x.p.resolvidas >= 3).sort((a, b) => (a.p.taxa - b.p.taxa) || (b.peso - a.peso)).slice(0, 3);
+  const cards = FLASHCARDS_LEI_SECA.filter(c => !fracas.length || fracas.some(f => f.k === c[0])).slice(0, 6);
+  let texto = `Revisão do dia do Meu Planner OAB. Faltam ${dias} dias para a prova. `;
+  texto += proj === null ? 'Você ainda não tem diagnóstico completo. Faça o diagnóstico dos quarenta pontos hoje. ' : `Sua projeção atual é de aproximadamente ${proj} acertos em 80. A linha de corte é 40. `;
+  if (fracas.length) texto += `Hoje o foco é ${fracas.map(f => nomeMateria(f.k)).join(', ')}. `;
+  if (temas.length) texto += `O tema que mais derruba você é ${temas[0].nome}, com ${temas[0].erros} erros registrados. `;
+  texto += 'Agora, lei seca que mais cai. ';
+  cards.forEach(c => { texto += `${c[1]}. ${c[2]} Resposta: ${c[3]} `; });
+  texto += 'Feche o dia com a revisão espaçada dos erros e dez questões do treino dirigido. Constância vence maratona. Até amanhã.';
+  return texto;
+}
+async function renderAudioDia() {
+  appContent.innerHTML = renderLoadingState();
+  premiumEstado.audioTexto = await montarTextoAudio();
+  appContent.innerHTML = `<div class="max-w-2xl mx-auto space-y-6">
+    <header><h2 class="text-3xl font-bold text-gray-900">Revisão em áudio</h2>
+    <p class="text-gray-500">Gerada do seu plano, da sua projeção e dos seus erros. Toque e ouça no celular, no ônibus ou caminhando.</p></header>
+    <div class="bg-gray-900 text-white p-6 rounded-2xl">
+      <div class="flex gap-3">
+        <button data-action="premium-audio-play" class="flex-1 bg-yellow-500 text-gray-900 font-black py-4 rounded-xl">▶ Ouvir revisão do dia</button>
+        <button data-action="premium-audio-stop" class="bg-white/10 font-bold py-4 px-5 rounded-xl">Parar</button>
+      </div>
+      <p class="text-xs text-gray-400 mt-3">Voz do seu aparelho em português. Se não tocar, confira o volume e tente de novo.</p>
+    </div>
+    <details class="bg-white p-5 rounded-xl border border-gray-100"><summary class="font-bold cursor-pointer">Ler o roteiro do áudio</summary><p class="text-sm text-gray-600 mt-3 leading-relaxed">${esc(premiumEstado.audioTexto)}</p></details>
+    <button data-action="show-premium" class="w-full text-gray-500 font-medium">Voltar ao Pacote Premium</button></div>`;
+}
+function tocarAudioDia() {
+  if (!('speechSynthesis' in window)) { alert('Seu navegador não tem leitura em voz. Leia o roteiro abaixo.'); return; }
+  speechSynthesis.cancel();
+  const partes = premiumEstado.audioTexto.match(/[^.!?]+[.!?]+/g) || [premiumEstado.audioTexto];
+  partes.forEach(p => {
+    const u = new SpeechSynthesisUtterance(p.trim());
+    u.lang = 'pt-BR'; u.rate = 1.02;
+    const voz = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('pt'));
+    if (voz) u.voice = voz;
+    speechSynthesis.speak(u);
+  });
+}
+function renderAulas() {
+  const grupos = {};
+  AULAS_REVISAO.forEach(a => { (grupos[a.materia] = grupos[a.materia] || []).push(a); });
+  const html = Object.entries(grupos).sort((a, b) => (PESOS_PROVA[b[0]] || 0) - (PESOS_PROVA[a[0]] || 0)).map(([k, aulas]) => `
+    <div class="bg-white p-6 rounded-xl border border-gray-100"><h3 class="font-bold text-gray-900 mb-1">${esc(nomeMateria(k))} <span class="text-gray-400 text-sm">· vale ${PESOS_PROVA[k] || 2} na prova</span></h3>
+    <div class="grid md:grid-cols-2 gap-4 mt-4">${aulas.map(a => `<div><div class="relative w-full" style="padding-top:56.25%"><iframe class="absolute inset-0 w-full h-full rounded-lg" src="https://www.youtube-nocookie.com/embed/${a.yt}" title="${esc(a.titulo)}" loading="lazy" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div><p class="text-sm font-medium text-gray-800 mt-2">${esc(a.titulo)}</p></div>`).join('')}</div></div>`).join('');
+  appContent.innerHTML = `<div class="max-w-5xl mx-auto space-y-6">
+    <header><h2 class="text-3xl font-bold text-gray-900">Aulas curtas de revisão</h2>
+    <p class="text-gray-500">Temas que mais caem, em vídeos curtos do canal Meu Planner OAB, das disciplinas de maior peso para as menores. Novas aulas entram a cada lote do canal.</p></header>
+    ${html}
+    <button data-action="show-premium" class="w-full text-gray-500 font-medium">Voltar ao Pacote Premium</button></div>`;
+}
+async function renderFlashcards() {
+  appContent.innerHTML = renderLoadingState();
+  const uid = auth.currentUser.uid;
+  let estado = {};
+  try { const snap = await getDocs(query(collection(db, 'users', uid, 'flashcards'), limit(200))); snap.forEach(d => { estado[d.id] = d.data(); }); } catch (e) {}
+  const hoje = dataISO(new Date());
+  premiumEstado.flashcards = FLASHCARDS_LEI_SECA.map((c, i) => ({ id: 'fc' + i, materia: c[0], fonte: c[1], pergunta: c[2], resposta: c[3], nivel: (estado['fc' + i] || {}).nivel || 0, proxima: (estado['fc' + i] || {}).proxima || hoje }))
+    .sort((a, b) => a.proxima.localeCompare(b.proxima) || (PESOS_PROVA[b.materia] || 0) - (PESOS_PROVA[a.materia] || 0));
+  premiumEstado.flashIdx = 0; premiumEstado.flashVirado = false;
+  mostrarFlashcard();
+}
+function mostrarFlashcard() {
+  const lista = premiumEstado.flashcards;
+  const card = lista[premiumEstado.flashIdx];
+  if (!card) { appContent.innerHTML = '<p class="text-center p-10">Sem flashcards.</p>'; return; }
+  appContent.innerHTML = `<div class="max-w-2xl mx-auto space-y-6">
+    <header><h2 class="text-3xl font-bold text-gray-900">Flashcards de lei seca</h2>
+    <p class="text-gray-500">Cartão ${premiumEstado.flashIdx + 1} de ${lista.length} · ${esc(nomeMateria(card.materia))} · revisão ${card.proxima <= dataISO(new Date()) ? 'vencida' : 'em ' + card.proxima}</p></header>
+    <button data-action="premium-flash-virar" class="w-full text-left bg-gray-900 text-white p-8 rounded-2xl min-h-56">
+      <p class="text-xs font-bold tracking-widest text-yellow-400">${esc(card.fonte.toUpperCase())}</p>
+      <p class="text-2xl font-bold mt-3 leading-snug">${esc(card.pergunta)}</p>
+      ${premiumEstado.flashVirado ? `<p class="text-base text-gray-200 mt-5 leading-relaxed border-t border-white/20 pt-4">${esc(card.resposta)}</p>` : '<p class="text-sm text-gray-400 mt-6">Toque para ver a resposta</p>'}
+    </button>
+    ${premiumEstado.flashVirado ? `<div class="grid grid-cols-2 gap-3">
+      <button data-action="premium-flash-errei" class="bg-red-600 text-white font-bold py-3 rounded-xl">Errei — volta amanhã</button>
+      <button data-action="premium-flash-acertei" class="bg-green-600 text-white font-bold py-3 rounded-xl">Acertei — espaça</button></div>` : ''}
+    <button data-action="show-premium" class="w-full text-gray-500 font-medium">Voltar ao Pacote Premium</button></div>`;
+}
+async function responderFlashcard(acertou) {
+  const card = premiumEstado.flashcards[premiumEstado.flashIdx];
+  const nivel = acertou ? Math.min(INTERVALOS_REVISAO.length - 1, (card.nivel || 0) + 1) : 0;
+  const proxima = somarDias(acertou ? INTERVALOS_REVISAO[nivel] : 1);
+  try { await setDoc(doc(db, 'users', auth.currentUser.uid, 'flashcards', card.id), { nivel, proxima, ultima: dataISO(new Date()), acertouUltima: acertou }, { merge: true }); } catch (e) {}
+  premiumEstado.flashIdx = (premiumEstado.flashIdx + 1) % premiumEstado.flashcards.length;
+  premiumEstado.flashVirado = false;
+  mostrarFlashcard();
+}
+async function renderAcessoAtePassar() {
+  const u = await garantirAcessoAtePassar();
+  const ciclo = (u.acessoAtePassar && u.acessoAtePassar.cicloExame) || '48';
+  appContent.innerHTML = `<div class="max-w-2xl mx-auto space-y-6">
+    <header><h2 class="text-3xl font-bold text-gray-900">Acesso até passar</h2></header>
+    <div class="bg-white p-6 rounded-xl border border-gray-100 space-y-3 text-gray-700">
+      <p>Seu acesso está marcado para o ciclo do <strong>${esc(ciclo)}º Exame</strong>.</p>
+      <p>Se você não passar na 1ª fase, <strong>o acesso continua para o exame seguinte sem pagar de novo</strong> — diagnóstico, tutor, áudio, aulas, flashcards e banco de questões seguem liberados na mesma conta.</p>
+      <p class="text-sm text-gray-500">A regra vale para a conta compradora. Reembolso ou chargeback na Hotmart encerra o acesso, como em qualquer compra.</p>
+    </div>
+    <button data-action="show-premium" class="w-full text-gray-500 font-medium">Voltar ao Pacote Premium</button></div>`;
+}
+
