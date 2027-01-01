@@ -487,6 +487,14 @@ document.addEventListener('click', async (e) => {
             case 'premium-flash-errei': await responderFlashcard(false); break;
             case 'premium-flash-acertei': await responderFlashcard(true); break;
             case 'premium-acesso': await renderAcessoAtePassar(); break;
+            case 'premium-peca': renderCorrecaoPeca(); break;
+            case 'premium-peca-corrigir': await handleCorrigirPeca(); break;
+            case 'premium-simulado': renderSimuladoIneditoIntro(); break;
+            case 'premium-simulado-start': await startSimuladoInedito(); break;
+            case 'premium-ranking': await renderRankingAtual(); break;
+            case 'premium-pausar': alternarPausaCronometro(); break;
+            case 'premium-ebook': renderEbook(); break;
+            case 'premium-ebook-download': await baixarEbookPdf(); break;
             case 'start-adaptativo': await handleStartAdaptativo(); break;
             case 'start-revisoes': await handleStartRevisoes(); break;
             case 'show-graficos': await renderGraficos(); break;
@@ -522,12 +530,12 @@ async function handleStartSimuladoAssertivo() { const isModoReal = document.getE
 async function handleStartCaderno(colecaoNome, titulo) { appContent.innerHTML = renderLoadingState(); try { const ref = collection(db, 'users', auth.currentUser.uid, colecaoNome); const snapshot = await getDocs(query(ref, limit(100))); if (snapshot.empty) { appContent.innerHTML = `<div class="text-center p-10"><p>${titulo} vazio.</p><button data-action="student-voltar-menu" class="text-blue-600">Voltar</button></div>`; return; } const questoes = []; snapshot.forEach(doc => questoes.push({ ...doc.data(), id: doc.id })); iniciarQuiz(questoes, titulo, null, false); } catch (error) { alert("Erro: " + error.message); } }
 async function handleLimparCaderno(colecaoNome) { if (!confirm("Apagar tudo?")) return; try { const ref = collection(db, 'users', auth.currentUser.uid, colecaoNome); const snapshot = await getDocs(ref); const promises = snapshot.docs.map(doc => deleteDoc(doc.ref)); await Promise.all(promises); alert("Limpo!"); loadDashboard(auth.currentUser); } catch(e) { console.error(e); } }
 async function handleResetarDesempenho() { if(!confirm("Resetar tudo?")) return; appContent.innerHTML = renderLoadingState(); try { const uid = auth.currentUser.uid; const deleteSub = async (subName) => { const ref = collection(db, 'users', uid, subName); const snapshot = await getDocs(ref); const promises = snapshot.docs.map(doc => deleteDoc(doc.ref)); await Promise.all(promises); }; await deleteSub('progresso'); await deleteSub('progresso_temas'); await deleteSub('questoes_erradas'); await deleteSub('questoes_acertadas'); await deleteSub('revisoes'); await deleteSub('sessoes'); await deleteSub('simulados_historico'); await updateDoc(doc(db, 'users', uid), { cicloIndex: 0, sequenciaDias: 0, totalDiasEstudo: 0 }); alert("Resetado!"); loadDashboard(auth.currentUser); } catch (error) { alert("Erro: " + error.message); loadDashboard(auth.currentUser); } }
-function iniciarQuiz(questoes, titulo, tempo = null, modoSimulado = false) { quizDetalhes = []; sessaoSalva = false; quizEhSimulado = !!tempo; if (!['adaptativo','revisao','erros'].includes(quizOrigem)) quizOrigem = tempo ? 'simulado' : 'menu'; quizQuestoes = questoes; quizIndexAtual = 0; alternativaSelecionada = null; respostaConfirmada = false; quizTitle = titulo; quizReport = { acertos: 0, erros: 0, total: 0 }; quizTempoRestante = tempo; isSimuladoMode = modoSimulado; renderQuizUI(); if (tempo) startCronometro(); }
-function startCronometro() { cronometroInterval = setInterval(() => { quizTempoRestante--; const timerEl = document.getElementById('quiz-timer-display'); if(timerEl) { const h = Math.floor(quizTempoRestante / 3600).toString().padStart(2,'0'); const m = Math.floor((quizTempoRestante % 3600) / 60).toString().padStart(2,'0'); const s = (quizTempoRestante % 60).toString().padStart(2,'0'); timerEl.textContent = `${h}:${m}:${s}`; } if (quizTempoRestante <= 0) { clearInterval(cronometroInterval); alert("Tempo esgotado!"); renderRelatorioFinal(); } }, 1000); }
-function renderQuizUI() { const questao = quizQuestoes[quizIndexAtual]; if (!questao) return renderRelatorioFinal(); let timerHtml = quizTempoRestante ? `<div id="quiz-timer-display" class="font-mono bg-gray-900 text-white px-3 py-1 rounded text-sm">Carregando...</div>` : ''; const htmlAlts = ['a', 'b', 'c', 'd'].map(letra => { const texto = questao.alternativas[letra] || questao.alternativas[letra.toUpperCase()]; if (!texto) return ''; return `<div data-alternativa="${letra}" class="p-4 border rounded-lg cursor-pointer transition flex items-start gap-3 bg-white border-gray-200 text-gray-700 hover:bg-gray-50 mb-3"><span class="font-bold text-gray-400 w-6 uppercase">${letra})</span><span class="flex-1">${texto}</span></div>`; }).join(''); const chuteHtml = `<label class="flex items-center gap-2 cursor-pointer mt-4 mb-2 p-2 bg-yellow-50 rounded border border-yellow-200 w-fit"><input type="checkbox" id="chk-chute" class="w-4 h-4 text-yellow-600 rounded focus:ring-yellow-500"><span class="text-sm font-medium text-yellow-800">🤔 Responder com Dúvida (Chute)</span></label>`; appContent.innerHTML = `<div class="max-w-3xl mx-auto pb-20"><div class="flex justify-between items-center mb-6"><div><h2 class="text-xl font-bold text-gray-900">${quizTitle} ${isSimuladoMode ? '<span class="text-xs bg-red-100 text-red-600 px-2 py-1 rounded ml-2">MODO PROVA</span>' : ''}</h2><p class="text-sm text-gray-500">Questão ${quizIndexAtual + 1} de ${quizQuestoes.length}</p></div>${timerHtml}</div><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 mb-6"><div class="mb-6"><span class="inline-block bg-blue-100 text-blue-800 text-xs font-bold px-2 py-1 rounded mb-2 uppercase">${(MATERIA_VARIACOES[questao.materia] ? MATERIA_VARIACOES[questao.materia][0] : questao.materia)}</span><p class="text-lg font-medium text-gray-900 leading-relaxed mt-2">${questao.enunciado}</p></div><div class="space-y-3">${htmlAlts}</div>${chuteHtml}</div><div id="quiz-feedback-area" class="hidden mb-20"></div><div class="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-gray-200 flex justify-between items-center z-10 md:static md:bg-transparent md:border-0"><button data-action="sair-quiz" class="text-gray-500 font-medium hover:text-red-600">Sair</button><button id="btn-quiz-action" data-action="confirmar-resposta" class="bg-gray-900 text-white font-bold py-3 px-8 rounded-lg shadow-lg hover:bg-black transition transform active:scale-95">Confirmar</button></div></div>`; }
+function iniciarQuiz(questoes, titulo, tempo = null, modoSimulado = false) { quizDetalhes = []; sessaoSalva = false; quizEhSimulado = !!tempo; if (!['adaptativo','revisao','erros','diagnostico40','tutor','simulado_inedito'].includes(quizOrigem)) quizOrigem = tempo ? 'simulado' : 'menu'; quizQuestoes = questoes; quizIndexAtual = 0; alternativaSelecionada = null; respostaConfirmada = false; quizTitle = titulo; quizReport = { acertos: 0, erros: 0, total: 0 }; quizTempoRestante = tempo; isSimuladoMode = modoSimulado; renderQuizUI(); if (tempo) startCronometro(); }
+function startCronometro() { if (cronometroInterval) clearInterval(cronometroInterval); cronometroInterval = setInterval(() => { if (typeof simuladoIneditoEstado !== 'undefined' && simuladoIneditoEstado.pausado) return; quizTempoRestante--; const timerEl = document.getElementById('quiz-timer-display'); if(timerEl) { const h = Math.floor(quizTempoRestante / 3600).toString().padStart(2,'0'); const m = Math.floor((quizTempoRestante % 3600) / 60).toString().padStart(2,'0'); const s = (quizTempoRestante % 60).toString().padStart(2,'0'); timerEl.textContent = `${h}:${m}:${s}`; } if (quizTempoRestante <= 0) { clearInterval(cronometroInterval); alert("Tempo esgotado!"); renderRelatorioFinal(); } }, 1000); }
+function renderQuizUI() { const questao = quizQuestoes[quizIndexAtual]; if (!questao) return renderRelatorioFinal(); let timerHtml = quizTempoRestante ? `${quizOrigem === 'simulado_inedito' ? '<button id="btn-pausar-cronometro" data-action="premium-pausar" class="bg-white border border-gray-300 text-gray-800 font-bold px-3 py-1 rounded text-sm mr-2">⏸ Pausar</button>' : ''}<div id="quiz-timer-display" class="font-mono bg-gray-900 text-white px-3 py-1 rounded text-sm">Carregando...</div>` : ''; const htmlAlts = ['a', 'b', 'c', 'd'].map(letra => { const texto = questao.alternativas[letra] || questao.alternativas[letra.toUpperCase()]; if (!texto) return ''; return `<div data-alternativa="${letra}" class="p-4 border rounded-lg cursor-pointer transition flex items-start gap-3 bg-white border-gray-200 text-gray-700 hover:bg-gray-50 mb-3"><span class="font-bold text-gray-400 w-6 uppercase">${letra})</span><span class="flex-1">${texto}</span></div>`; }).join(''); const chuteHtml = `<label class="flex items-center gap-2 cursor-pointer mt-4 mb-2 p-2 bg-yellow-50 rounded border border-yellow-200 w-fit"><input type="checkbox" id="chk-chute" class="w-4 h-4 text-yellow-600 rounded focus:ring-yellow-500"><span class="text-sm font-medium text-yellow-800">🤔 Responder com Dúvida (Chute)</span></label>`; appContent.innerHTML = `<div class="max-w-3xl mx-auto pb-20"><div class="flex justify-between items-center mb-6"><div><h2 class="text-xl font-bold text-gray-900">${quizTitle} ${isSimuladoMode ? '<span class="text-xs bg-red-100 text-red-600 px-2 py-1 rounded ml-2">MODO PROVA</span>' : ''}</h2><p class="text-sm text-gray-500">Questão ${quizIndexAtual + 1} de ${quizQuestoes.length}</p></div>${timerHtml}</div><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 mb-6"><div class="mb-6"><span class="inline-block bg-blue-100 text-blue-800 text-xs font-bold px-2 py-1 rounded mb-2 uppercase">${(MATERIA_VARIACOES[questao.materia] ? MATERIA_VARIACOES[questao.materia][0] : questao.materia)}</span><p class="text-lg font-medium text-gray-900 leading-relaxed mt-2">${questao.enunciado}</p></div><div class="space-y-3">${htmlAlts}</div>${chuteHtml}</div><div id="quiz-feedback-area" class="hidden mb-20"></div><div class="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-gray-200 flex justify-between items-center z-10 md:static md:bg-transparent md:border-0"><button data-action="sair-quiz" class="text-gray-500 font-medium hover:text-red-600">Sair</button><button id="btn-quiz-action" data-action="confirmar-resposta" class="bg-gray-900 text-white font-bold py-3 px-8 rounded-lg shadow-lg hover:bg-black transition transform active:scale-95">Confirmar</button></div></div>`; }
 async function handleConfirmarResposta() { if (!alternativaSelecionada) return alert("Selecione uma alternativa!"); if (respostaConfirmada && !isSimuladoMode) return; respostaConfirmada = true; const questao = quizQuestoes[quizIndexAtual]; const correta = String(questao.correta).toLowerCase().trim(); const selecionada = String(alternativaSelecionada).toLowerCase().trim(); const acertou = correta === selecionada; const isChute = document.getElementById('chk-chute')?.checked || false; quizReport.total++; if (acertou) quizReport.acertos++; else quizReport.erros++;
 // Feedback imediato; gravacoes em paralelo em segundo plano (antes: 3-4 escritas sequenciais travavam o botao).
-quizDetalhes.push({ materia: materiaKeyDe(questao), acertou, chute: isChute });
+quizDetalhes.push({ materia: materiaKeyDe(questao), acertou, chute: isChute, questaoId: String(questao.id || ''), selecionada, correta });
 const gravarProgresso = async () => { const userUid = auth.currentUser.uid; let materiaKey = "geral"; for (const [key, values] of Object.entries(MATERIA_VARIACOES)) { if (values.includes(questao.materia)) { materiaKey = key; break; } } const escritas = [ setDoc(doc(db, 'users', userUid, 'progresso', materiaKey), { totalResolvidas: increment(1), totalAcertos: increment(acertou ? 1 : 0) }, { merge: true }) ]; if (questao.tema) { const temaId = questao.tema.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "_"); escritas.push(setDoc(doc(db, 'users', userUid, 'progresso_temas', temaId), { nomeOriginal: questao.tema, erros: increment(acertou ? 0 : 1) }, { merge: true })); } const collectionName = (acertou && !isChute) ? 'questoes_acertadas' : 'questoes_erradas'; const dataToSave = { ...questao, dataResolucao: Timestamp.now() }; if (acertou && isChute) dataToSave.revisaoPorChute = true; escritas.push(setDoc(doc(db, 'users', userUid, collectionName, String(questao.id)), dataToSave)); if (acertou && !isChute) escritas.push(deleteDoc(doc(db, 'users', userUid, 'questoes_erradas', String(questao.id))));
 const nivelAtual = questao.nivelRevisao || 0;
 const nivel = acertou && !isChute ? Math.min(INTERVALOS_REVISAO.length - 1, nivelAtual + 1) : 0;
@@ -537,8 +545,8 @@ await Promise.all(escritas); };
 gravarProgresso().catch(e => console.error("Erro ao gravar progresso:", e));
 if (isSimuladoMode) { handleProximaQuestao(); return; } const feedbackArea = document.getElementById('quiz-feedback-area'); feedbackArea.classList.remove('hidden'); let feedbackClass = acertou ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'; let feedbackTitle = acertou ? 'Acertou! \u{1F389}' : 'Errou \u{1F614}'; if (acertou && isChute) { feedbackClass = 'bg-yellow-50 border-yellow-200'; feedbackTitle = 'Acertou (Chute) \u26A0\uFE0F'; } feedbackArea.innerHTML = `<div class="p-6 rounded-xl border ${feedbackClass}"><h3 class="font-bold ${acertou ? (isChute ? 'text-yellow-800' : 'text-green-800') : 'text-red-800'} mb-2 text-xl">${feedbackTitle}</h3><p class="text-gray-700 mb-2">A alternativa correta é a <strong>${correta.toUpperCase()}</strong>.</p>${questao.comentario ? `<div class="mt-4 p-4 bg-white/50 rounded text-sm text-gray-800 border border-gray-200"><strong>Comentário:</strong> ${questao.comentario}</div>` : ''}</div>`; feedbackArea.scrollIntoView({ behavior: 'smooth', block: 'center' }); const btn = document.getElementById('btn-quiz-action'); btn.textContent = "Próxima Questão \u2192"; btn.dataset.action = "proxima-questao"; btn.classList.replace('bg-gray-900', 'bg-blue-600'); }
 async function handleProximaQuestao() { quizIndexAtual++; const fimPorMeta = (quizReturnPath === 'menu' && quizIndexAtual >= metaQuestoesDoDia); if (quizIndexAtual >= quizQuestoes.length || fimPorMeta) { renderRelatorioFinal(); if (quizReturnPath === 'planner') { const user = auth.currentUser; const ref = doc(db, 'users', user.uid); getDoc(ref).then(snap => { updateDoc(ref, { cicloIndex: (snap.data().cicloIndex + 1) % CICLO_DE_ESTUDOS.length }); }); } } else { alternativaSelecionada = null; respostaConfirmada = false; renderQuizUI(); window.scrollTo(0,0); } }
-function renderRelatorioFinal() { if (quizOrigem === 'diagnostico40') return relatorioDiagnostico40(); salvarSessaoEHistorico(); const porMateria = {}; quizDetalhes.forEach(d => { porMateria[d.materia] = porMateria[d.materia] || {total:0,acertos:0}; porMateria[d.materia].total++; if(d.acertou) porMateria[d.materia].acertos++; }); const breakdown = Object.entries(porMateria).sort((a,b)=>(a[1].acertos/a[1].total)-(b[1].acertos/b[1].total)).map(([k,v])=>`<div class="flex justify-between py-2 border-b border-gray-100 text-sm"><span>${esc(nomeMateria(k))}</span><strong class="${v.acertos/v.total>=0.5?'text-green-600':'text-red-500'}">${v.acertos}/${v.total}</strong></div>`).join(''); const corte = quizEhSimulado ? `<p class="mt-4 font-bold ${quizReport.acertos>=40?'text-green-600':'text-red-500'}">${quizReport.acertos>=40?'Acima da linha de corte (40/80).':'Abaixo da linha de corte (40/80): faltam '+(40-quizReport.acertos)+' acertos.'}</p>` : ''; const perc = quizReport.total > 0 ? ((quizReport.acertos / quizReport.total) * 100).toFixed(0) : 0; appContent.innerHTML = `<div class="text-center max-w-md mx-auto pt-10"><h2 class="text-3xl font-bold text-gray-900 mb-2">Sessão Concluída!</h2><div class="grid grid-cols-3 gap-4 mb-8 mt-8"><div class="bg-green-50 p-4 rounded-xl border border-green-100"><p class="text-xs font-bold text-green-600 uppercase">Acertos</p><p class="text-3xl font-bold text-green-800">${quizReport.acertos}</p></div><div class="bg-red-50 p-4 rounded-xl border border-red-100"><p class="text-xs font-bold text-red-600 uppercase">Erros</p><p class="text-3xl font-bold text-red-800">${quizReport.erros}</p></div><div class="bg-blue-50 p-4 rounded-xl border border-blue-100"><p class="text-xs font-bold text-blue-600 uppercase">Taxa</p><p class="text-3xl font-bold text-blue-800">${perc}%</p></div></div>${corte}${breakdown?`<div class="text-left bg-white p-5 rounded-xl border border-gray-100 mb-6"><h3 class="font-bold text-gray-900 mb-2">Por matéria (pior → melhor)</h3>${breakdown}</div>`:''}<div class="grid grid-cols-2 gap-3 mb-3"><button data-action="start-revisoes" class="bg-red-600 text-white font-bold py-3 rounded-xl hover:bg-red-700">Revisões vencidas</button><button data-action="start-adaptativo" class="bg-purple-600 text-white font-bold py-3 rounded-xl hover:bg-purple-700">Adaptativo (20)</button></div><button data-action="show-hoje" class="w-full bg-blue-600 text-white font-bold py-3 rounded-xl mb-3 hover:bg-blue-700">Ver plano de hoje</button><button data-action="student-voltar-menu" class="w-full bg-gray-900 text-white font-bold py-4 rounded-xl shadow-lg hover:bg-black transition">Voltar ao Menu Principal</button></div>`; }
-function renderStudentDashboard(userData, stats, topTemas) { let temasHtml = topTemas.length > 0 ? `<ul class="space-y-3 mt-4">` + topTemas.map(t => `<li class="flex justify-between items-center text-sm border-b border-gray-100 pb-2"><span class="text-gray-700 truncate w-3/4">${t.nome}</span><span class="font-bold text-red-500 bg-red-50 px-2 py-0.5 rounded">${t.erros} erros</span></li>`).join('') + `</ul>` : `<p class="text-sm text-gray-400 mt-4 italic">Continue estudando para gerar seu Raio-X.</p>`; return `<header class="mb-8"><h1 class="text-3xl font-bold text-gray-900">Olá, <span class="text-blue-600">${userData.nome || 'Aluno'}</span>! 👋</h1><p class="text-gray-500">Sua preparação para a OAB continua.</p></header><div data-action="show-premium" class="bg-gray-900 text-white p-6 rounded-2xl shadow-lg mb-8 cursor-pointer hover:shadow-xl transition"><p class="text-xs font-bold tracking-widest text-yellow-400">PACOTE PREMIUM INCLUÍDO</p><h3 class="text-xl font-bold mt-1">Diagnóstico dos 40 pontos + tutor de erros + revisão em áudio</h3><p class="text-sm text-gray-300 mt-1">Aulas curtas, flashcards de lei seca e acesso até passar. Toque para abrir.</p></div><div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8"><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Questões</p><p class="text-2xl font-bold text-gray-900 mt-1">${stats.totalResolvidas}</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Acertos</p><p class="text-2xl font-bold text-blue-600 mt-1">${stats.taxaGlobal}%</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Dias</p><p class="text-2xl font-bold text-gray-900 mt-1">${userData.totalDiasEstudo || 0}</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Sequência</p><p class="text-2xl font-bold text-orange-500 mt-1">🔥 ${userData.sequenciaDias || 0}</p></div></div><div class="grid md:grid-cols-3 gap-6"><div class="md:col-span-2 space-y-4"><h2 class="text-xl font-bold text-gray-800 mb-4">Menu de Estudos</h2><div data-action="show-guided-planner" class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 hover:border-blue-300 hover:shadow-md transition cursor-pointer flex items-center gap-4 group"><div class="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-2xl group-hover:scale-110 transition"><ion-icon name="calendar"></ion-icon></div><div><h3 class="text-lg font-bold text-gray-900 group-hover:text-blue-600 transition">Planner Guiado</h3><p class="text-sm text-gray-500">Ciclo automático: ${userData.metaDiaria || 20} questões/dia.</p></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-hoje" class="bg-blue-600 p-5 rounded-xl shadow-sm hover:shadow-md transition cursor-pointer text-white"><div class="text-2xl mb-2"><ion-icon name="today"></ion-icon></div><h3 class="font-bold">Hoje: diagnóstico e plano</h3><p class="text-sm text-blue-100">Fila do dia até a prova</p></div><div data-action="start-adaptativo" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-purple-300 hover:shadow-md transition cursor-pointer"><div class="text-purple-500 text-2xl mb-2"><ion-icon name="git-branch"></ion-icon></div><h3 class="font-bold text-gray-900">Adaptativo (20)</h3><p class="text-sm text-gray-500">Ponderado pelas suas fracas</p></div><div data-action="start-revisoes" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-red-300 hover:shadow-md transition cursor-pointer"><div class="text-red-500 text-2xl mb-2"><ion-icon name="repeat"></ion-icon></div><h3 class="font-bold text-gray-900">Revisão espaçada</h3><p class="text-sm text-gray-500">1 · 3 · 7 · 15 · 30 dias</p></div><div data-action="show-graficos" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-green-300 hover:shadow-md transition cursor-pointer"><div class="text-green-500 text-2xl mb-2"><ion-icon name="bar-chart"></ion-icon></div><h3 class="font-bold text-gray-900">Gráficos</h3><p class="text-sm text-gray-500">Matérias, constância, simulados</p></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-caderno-erros" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-red-200 hover:shadow-md transition cursor-pointer"><div class="text-red-500 text-2xl mb-2"><ion-icon name="alert-circle"></ion-icon></div><h3 class="font-bold text-gray-900">Caderno de Erros</h3></div><div data-action="show-caderno-acertos" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-green-200 hover:shadow-md transition cursor-pointer"><div class="text-green-500 text-2xl mb-2"><ion-icon name="checkmark-circle"></ion-icon></div><h3 class="font-bold text-gray-900">Caderno de Acertos</h3></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-simulados-menu" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-purple-200 hover:shadow-md transition cursor-pointer"><div class="text-purple-500 text-2xl mb-2"><ion-icon name="document-text"></ion-icon></div><h3 class="font-bold text-gray-900">Simulados</h3></div><div data-action="show-free-study" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-gray-300 hover:shadow-md transition cursor-pointer"><div class="text-gray-500 text-2xl mb-2"><ion-icon name="library"></ion-icon></div><h3 class="font-bold text-gray-900">Estudo Livre</h3></div></div></div><div class="space-y-6"><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100"><h3 class="text-lg font-bold text-gray-900 mb-4">Desempenho Geral</h3><div class="relative h-48 w-full"><canvas id="performanceChart"></canvas></div></div><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100"><div class="flex items-center gap-2 mb-2"><ion-icon name="warning" class="text-orange-500"></ion-icon><h3 class="text-lg font-bold text-gray-900">Pontos de Atenção</h3></div><p class="text-xs text-gray-500">Temas que você mais errou recentemente:</p>${temasHtml}</div><div class="text-center pt-2"><button data-action="resetar-desempenho" class="text-xs text-red-400 hover:text-red-600 font-medium">Resetar progresso</button></div></div></div>`; }
+function renderRelatorioFinal() { if (cronometroInterval) clearInterval(cronometroInterval); if (quizOrigem === 'diagnostico40') return relatorioDiagnostico40(); if (quizOrigem === 'simulado_inedito') return relatorioSimuladoInedito(); salvarSessaoEHistorico(); const porMateria = {}; quizDetalhes.forEach(d => { porMateria[d.materia] = porMateria[d.materia] || {total:0,acertos:0}; porMateria[d.materia].total++; if(d.acertou) porMateria[d.materia].acertos++; }); const breakdown = Object.entries(porMateria).sort((a,b)=>(a[1].acertos/a[1].total)-(b[1].acertos/b[1].total)).map(([k,v])=>`<div class="flex justify-between py-2 border-b border-gray-100 text-sm"><span>${esc(nomeMateria(k))}</span><strong class="${v.acertos/v.total>=0.5?'text-green-600':'text-red-500'}">${v.acertos}/${v.total}</strong></div>`).join(''); const corte = quizEhSimulado ? `<p class="mt-4 font-bold ${quizReport.acertos>=40?'text-green-600':'text-red-500'}">${quizReport.acertos>=40?'Acima da linha de corte (40/80).':'Abaixo da linha de corte (40/80): faltam '+(40-quizReport.acertos)+' acertos.'}</p>` : ''; const perc = quizReport.total > 0 ? ((quizReport.acertos / quizReport.total) * 100).toFixed(0) : 0; appContent.innerHTML = `<div class="text-center max-w-md mx-auto pt-10"><h2 class="text-3xl font-bold text-gray-900 mb-2">Sessão Concluída!</h2><div class="grid grid-cols-3 gap-4 mb-8 mt-8"><div class="bg-green-50 p-4 rounded-xl border border-green-100"><p class="text-xs font-bold text-green-600 uppercase">Acertos</p><p class="text-3xl font-bold text-green-800">${quizReport.acertos}</p></div><div class="bg-red-50 p-4 rounded-xl border border-red-100"><p class="text-xs font-bold text-red-600 uppercase">Erros</p><p class="text-3xl font-bold text-red-800">${quizReport.erros}</p></div><div class="bg-blue-50 p-4 rounded-xl border border-blue-100"><p class="text-xs font-bold text-blue-600 uppercase">Taxa</p><p class="text-3xl font-bold text-blue-800">${perc}%</p></div></div>${corte}${breakdown?`<div class="text-left bg-white p-5 rounded-xl border border-gray-100 mb-6"><h3 class="font-bold text-gray-900 mb-2">Por matéria (pior → melhor)</h3>${breakdown}</div>`:''}<div class="grid grid-cols-2 gap-3 mb-3"><button data-action="start-revisoes" class="bg-red-600 text-white font-bold py-3 rounded-xl hover:bg-red-700">Revisões vencidas</button><button data-action="start-adaptativo" class="bg-purple-600 text-white font-bold py-3 rounded-xl hover:bg-purple-700">Adaptativo (20)</button></div><button data-action="show-hoje" class="w-full bg-blue-600 text-white font-bold py-3 rounded-xl mb-3 hover:bg-blue-700">Ver plano de hoje</button><button data-action="student-voltar-menu" class="w-full bg-gray-900 text-white font-bold py-4 rounded-xl shadow-lg hover:bg-black transition">Voltar ao Menu Principal</button></div>`; }
+function renderStudentDashboard(userData, stats, topTemas) { let temasHtml = topTemas.length > 0 ? `<ul class="space-y-3 mt-4">` + topTemas.map(t => `<li class="flex justify-between items-center text-sm border-b border-gray-100 pb-2"><span class="text-gray-700 truncate w-3/4">${t.nome}</span><span class="font-bold text-red-500 bg-red-50 px-2 py-0.5 rounded">${t.erros} erros</span></li>`).join('') + `</ul>` : `<p class="text-sm text-gray-400 mt-4 italic">Continue estudando para gerar seu Raio-X.</p>`; return `<header class="mb-8"><h1 class="text-3xl font-bold text-gray-900">Olá, <span class="text-blue-600">${userData.nome || 'Aluno'}</span>! 👋</h1><p class="text-gray-500">Sua preparação para a OAB continua.</p></header><div data-action="show-premium" class="bg-gray-900 text-white p-6 rounded-2xl shadow-lg mb-8 cursor-pointer hover:shadow-xl transition"><p class="text-xs font-bold tracking-widest text-yellow-400">PACOTE PREMIUM INCLUÍDO</p><h3 class="text-xl font-bold mt-1">Diagnóstico + tutor + áudio + correção de peça</h3><p class="text-sm text-gray-300 mt-1">Simulado inédito com ranking, ebook de lei seca, aulas, flashcards e acesso até passar. Toque para abrir.</p></div><div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8"><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Questões</p><p class="text-2xl font-bold text-gray-900 mt-1">${stats.totalResolvidas}</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Acertos</p><p class="text-2xl font-bold text-blue-600 mt-1">${stats.taxaGlobal}%</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Dias</p><p class="text-2xl font-bold text-gray-900 mt-1">${userData.totalDiasEstudo || 0}</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Sequência</p><p class="text-2xl font-bold text-orange-500 mt-1">🔥 ${userData.sequenciaDias || 0}</p></div></div><div class="grid md:grid-cols-3 gap-6"><div class="md:col-span-2 space-y-4"><h2 class="text-xl font-bold text-gray-800 mb-4">Menu de Estudos</h2><div data-action="show-guided-planner" class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 hover:border-blue-300 hover:shadow-md transition cursor-pointer flex items-center gap-4 group"><div class="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-2xl group-hover:scale-110 transition"><ion-icon name="calendar"></ion-icon></div><div><h3 class="text-lg font-bold text-gray-900 group-hover:text-blue-600 transition">Planner Guiado</h3><p class="text-sm text-gray-500">Ciclo automático: ${userData.metaDiaria || 20} questões/dia.</p></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-hoje" class="bg-blue-600 p-5 rounded-xl shadow-sm hover:shadow-md transition cursor-pointer text-white"><div class="text-2xl mb-2"><ion-icon name="today"></ion-icon></div><h3 class="font-bold">Hoje: diagnóstico e plano</h3><p class="text-sm text-blue-100">Fila do dia até a prova</p></div><div data-action="start-adaptativo" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-purple-300 hover:shadow-md transition cursor-pointer"><div class="text-purple-500 text-2xl mb-2"><ion-icon name="git-branch"></ion-icon></div><h3 class="font-bold text-gray-900">Adaptativo (20)</h3><p class="text-sm text-gray-500">Ponderado pelas suas fracas</p></div><div data-action="start-revisoes" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-red-300 hover:shadow-md transition cursor-pointer"><div class="text-red-500 text-2xl mb-2"><ion-icon name="repeat"></ion-icon></div><h3 class="font-bold text-gray-900">Revisão espaçada</h3><p class="text-sm text-gray-500">1 · 3 · 7 · 15 · 30 dias</p></div><div data-action="show-graficos" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-green-300 hover:shadow-md transition cursor-pointer"><div class="text-green-500 text-2xl mb-2"><ion-icon name="bar-chart"></ion-icon></div><h3 class="font-bold text-gray-900">Gráficos</h3><p class="text-sm text-gray-500">Matérias, constância, simulados</p></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-caderno-erros" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-red-200 hover:shadow-md transition cursor-pointer"><div class="text-red-500 text-2xl mb-2"><ion-icon name="alert-circle"></ion-icon></div><h3 class="font-bold text-gray-900">Caderno de Erros</h3></div><div data-action="show-caderno-acertos" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-green-200 hover:shadow-md transition cursor-pointer"><div class="text-green-500 text-2xl mb-2"><ion-icon name="checkmark-circle"></ion-icon></div><h3 class="font-bold text-gray-900">Caderno de Acertos</h3></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-simulados-menu" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-purple-200 hover:shadow-md transition cursor-pointer"><div class="text-purple-500 text-2xl mb-2"><ion-icon name="document-text"></ion-icon></div><h3 class="font-bold text-gray-900">Simulados</h3></div><div data-action="show-free-study" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-gray-300 hover:shadow-md transition cursor-pointer"><div class="text-gray-500 text-2xl mb-2"><ion-icon name="library"></ion-icon></div><h3 class="font-bold text-gray-900">Estudo Livre</h3></div></div></div><div class="space-y-6"><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100"><h3 class="text-lg font-bold text-gray-900 mb-4">Desempenho Geral</h3><div class="relative h-48 w-full"><canvas id="performanceChart"></canvas></div></div><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100"><div class="flex items-center gap-2 mb-2"><ion-icon name="warning" class="text-orange-500"></ion-icon><h3 class="text-lg font-bold text-gray-900">Pontos de Atenção</h3></div><p class="text-xs text-gray-500">Temas que você mais errou recentemente:</p>${temasHtml}</div><div class="text-center pt-2"><button data-action="resetar-desempenho" class="text-xs text-red-400 hover:text-red-600 font-medium">Resetar progresso</button></div></div></div>`; }
 function renderFreeStudyMenu() { const botoes = Object.keys(MATERIA_VARIACOES).map(key => { const nomeBonito = MATERIA_VARIACOES[key][0]; return `<button data-action="start-study-session" data-materia="${key}" data-source="freestudy" class="p-4 bg-white border border-gray-200 rounded-xl hover:border-blue-500 hover:shadow-md transition text-left flex items-center gap-3 group"><div class="w-2 h-2 rounded-full bg-blue-500 group-hover:scale-125 transition"></div><span class="font-medium text-gray-700 group-hover:text-blue-700">${nomeBonito}</span></button>`; }).join(''); return `<div class="max-w-4xl mx-auto"><button data-action="student-voltar-menu" class="mb-6 text-gray-500 hover:text-gray-900 flex items-center gap-2"><ion-icon name="arrow-back"></ion-icon> Voltar</button><h2 class="text-2xl font-bold text-gray-900 mb-6">Escolha uma Matéria</h2><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">${botoes}</div></div>`; }
 function renderSimuladosMenu() { function toRoman(num) { const lookup = {M:1000,CM:900,D:500,CD:400,C:100,XC:90,L:50,XL:40,X:10,IX:9,V:5,IV:4,I:1}; let roman = ''; for (let i in lookup) { while (num >= lookup[i]) { roman += i; num -= lookup[i]; } } return roman; } let optionsHtml = '<option value="">Selecione...</option><option value="ineditas,Inéditas">Questões Inéditas (100)</option>'; for (let i = 47; i >= 28; i--) { const rom = toRoman(i); optionsHtml += `<option value="${i},${rom}">Exame ${rom}</option>`; } return `<button data-action="student-voltar-menu" class="mb-6 text-gray-500 hover:text-gray-900 flex items-center gap-2"><ion-icon name="arrow-back"></ion-icon> Voltar</button><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 max-w-lg mx-auto mt-8"><h2 class="text-2xl font-bold text-gray-800 mb-6">Simulados</h2><label class="block text-sm font-medium text-gray-700 mb-2">Por Edição</label><select id="select-simulado-edicao" class="w-full p-3 border border-gray-300 rounded-lg mb-4">${optionsHtml}</select><div class="mb-6 bg-gray-50 p-3 rounded border border-gray-200"><label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="chk-modo-real" class="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"><span class="text-sm font-bold text-gray-800">🛡️ Modo Prova Real</span></label><p class="text-xs text-gray-500 ml-6 mt-1">Sem feedback imediato. Resultado só no final.</p></div><button data-action="start-simulado-edicao-dropdown" class="w-full bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700 mb-6">Iniciar Edição</button><hr class="mb-6"><button data-action="start-simulado-assertivo" class="w-full bg-purple-600 text-white py-3 rounded-lg font-bold hover:bg-purple-700">Simulado Assertivo (80 Questões)</button></div>`; }
 function renderPlanner_TarefaDoDia(userData, cicloIndex) { const materiaKey = CICLO_DE_ESTUDOS[cicloIndex] || CICLO_DE_ESTUDOS[0]; const nomeMateria = MATERIA_VARIACOES[materiaKey] ? MATERIA_VARIACOES[materiaKey][0] : materiaKey; return `<button data-action="student-voltar-menu" class="mb-6 text-gray-500 hover:text-gray-900 flex items-center gap-2"><ion-icon name="arrow-back"></ion-icon> Voltar</button><div class="bg-white p-8 rounded-2xl border-l-8 border-blue-500 shadow-lg max-w-2xl mx-auto mt-10"><h2 class="text-3xl font-bold text-gray-900 mb-2">Meta de Hoje</h2><div class="flex items-center gap-4 mb-8 mt-6"><div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 text-3xl"><ion-icon name="target"></ion-icon></div><div><p class="text-sm text-gray-500 uppercase font-bold">Matéria do Ciclo</p><p class="text-2xl font-bold text-blue-600 capitalize">${nomeMateria}</p></div></div><button data-action="start-study-session" data-materia="${materiaKey}" data-quantidade="${userData.metaDiaria || 20}" data-source="planner" class="w-full bg-blue-600 text-white py-4 rounded-xl text-xl font-bold hover:bg-blue-700 transition shadow-lg">Iniciar ${userData.metaDiaria || 20} Questões</button></div>`; }
@@ -852,6 +860,9 @@ async function renderPremium() {
       ${card('premium-audio','Revisão em áudio','Áudio curto do dia, gerado do seu plano e dos seus erros, para ouvir no celular ou no ônibus.')}
       ${card('premium-aulas','Aulas curtas de revisão','Vídeos curtos por tema que mais cai, organizados por disciplina de maior peso.')}
       ${card('premium-flashcards','Flashcards de lei seca','Artigos que mais caem, com revisão espaçada: errou, volta antes.')}
+      ${card('premium-peca','Correção de peça — 2ª fase','Escreva sua peça nas 7 áreas e receba correção pelo padrão FGV: cabimento, itens pontuados e onde perdeu décimos.')}
+      ${card('premium-simulado','Simulado inédito com ranking','80 questões priorizando as inéditas, 5 horas, gabarito comentado no fim e ranking anônimo entre alunos.')}
+      ${card('premium-ebook','Ebook Lei Seca Esquematizada','PDF baixável com os artigos que mais caem em quadros, por disciplina de maior peso.')}
       ${card('premium-acesso','Acesso até passar','Se não passar na 1ª fase, seu acesso continua para o exame seguinte sem pagar de novo.')}
     </div>
     <p class="text-xs text-gray-400">Orientação de estudo a partir do seu desempenho. Sem promessa de aprovação.</p></div>`;
@@ -1047,3 +1058,300 @@ async function renderAcessoAtePassar() {
     <button data-action="show-premium" class="w-full text-gray-500 font-medium">Voltar ao Pacote Premium</button></div>`;
 }
 
+
+
+// ===== PREMIUM 2 (01/01/2027): correção de peça 2ª fase (critérios FGV),
+// simulado inédito com ranking anônimo, ebook lei seca esquematizada =====
+const AREAS_PECA = {
+  civil: { nome:'Direito Civil', peca:'Petição inicial de ação de indenização / cobrança', enunciado:'Modelo guiado: cliente sofreu dano material e moral por inadimplemento contratual e quer reparação. Redija a peça cabível pedindo indenização, com fundamento no Código Civil.', cabimento:['peticao inicial','acao de indenizacao','acao de cobranca','responsabilidade civil'], itens:[
+    ['Endereçamento ao juízo competente',0.4,['excelentissimo','juizo','vara civel','comarca']],
+    ['Qualificação das partes',0.4,['qualificad','cpf','residente','domiciliad']],
+    ['Fatos narrados com clareza',0.6,['fato','contrato','inadimplemento','dano']],
+    ['Fundamento jurídico (CC arts. 186/927/389)',1.0,['art. 186','artigo 186','art. 927','artigo 927','art. 389','responsabilidade civil']],
+    ['Dano material e moral distinguidos',0.8,['dano material','dano moral','lucro cessante','dano emergente']],
+    ['Pedidos: condenação, juros e correção',0.8,['pedido','condenacao','juros','correcao monetaria','honorarios']],
+    ['Valor da causa e provas',0.5,['valor da causa','prova','documento','testemunha']],
+    ['Fecho: local, data e assinatura OAB',0.5,['nestes termos','pede deferimento','oab','advogado']] ] },
+  penal: { nome:'Direito Penal', peca:'Resposta à acusação / alegações finais defensivas', enunciado:'Modelo guiado: réu denunciado por furto qualificado; há tese de atipicidade e, subsidiariamente, desclassificação. Redija a peça defensiva cabível.', cabimento:['resposta a acusacao','alegacoes finais','defesa','memoriais'], itens:[
+    ['Endereçamento e processo identificado',0.4,['excelentissimo','vara criminal','processo','autos']],
+    ['Qualificação do réu',0.3,['reu','qualificad','acusado']],
+    ['Preliminares (nulidade/prescrição, se houver)',0.6,['preliminar','nulidade','prescricao','incompetencia']],
+    ['Mérito: atipicidade / ausência de prova',1.2,['atipicidade','atipico','insuficiencia de prova','in dubio pro reo','absolvicao']],
+    ['Fundamento CP/CPP (arts. 386 CPP, 155 CP)',1.0,['art. 386','artigo 386','art. 155','codigo de processo penal','codigo penal']],
+    ['Tese subsidiária (desclassificação/pena mínima)',0.7,['subsidiariamente','desclassificacao','pena minima','furto simples']],
+    ['Pedidos claros de absolvição',0.5,['requer','absolvicao','pedido']],
+    ['Fecho e assinatura OAB',0.3,['nestes termos','pede deferimento','oab']] ] },
+  trabalho: { nome:'Direito do Trabalho', peca:'Reclamação trabalhista', enunciado:'Modelo guiado: empregado dispensado sem justa causa não recebeu verbas rescisórias nem horas extras. Redija a reclamação trabalhista cabível.', cabimento:['reclamacao trabalhista','reclamante','reclamada'], itens:[
+    ['Endereçamento à Vara do Trabalho',0.4,['vara do trabalho','excelentissimo','justica do trabalho']],
+    ['Qualificação de reclamante e reclamada',0.4,['reclamante','reclamada','cpf','cnpj']],
+    ['Contrato: admissão, função, salário, dispensa',0.7,['admissao','salario','dispensa','contrato de trabalho','funcao']],
+    ['Verbas rescisórias e multa art. 477 CLT',0.9,['verbas rescisorias','art. 477','multa','aviso previo','fgts','decimo terceiro','ferias']],
+    ['Horas extras / jornada (art. 59 CLT)',0.7,['horas extras','jornada','art. 59','adicional']],
+    ['Pedidos líquidos e reflexos',0.8,['pedido','reflexo','condenacao','liquido','valor']],
+    ['Justiça gratuita e honorários (art. 790/791-A)',0.6,['justica gratuita','art. 790','honorarios','791-a']],
+    ['Valor da causa, provas e fecho OAB',0.5,['valor da causa','prova','nestes termos','oab']] ] },
+  tributario: { nome:'Direito Tributário', peca:'Mandado de segurança / ação anulatória de débito fiscal', enunciado:'Modelo guiado: empresa autuada com cobrança de tributo que entende indevido por violação à anterioridade. Redija a peça cabível para afastar a exigência.', cabimento:['mandado de seguranca','acao anulatoria','declaratoria'], itens:[
+    ['Endereçamento e autoridade coatora/réu',0.4,['excelentissimo','autoridade coatora','fazenda','juizo']],
+    ['Qualificação do impetrante/autor',0.3,['impetrante','qualificad','cnpj']],
+    ['Fato: auto de infração e exigência',0.6,['auto de infracao','lancamento','cobranca','credito tributario']],
+    ['Direito líquido e certo / fundamento CTN-CF',1.1,['direito liquido e certo','anterioridade','art. 150','ctn','constituicao']],
+    ['Ilegalidade da exigência demonstrada',0.9,['ilegal','inconstitucional','indevido','decadencia','prescricao']],
+    ['Liminar/tutela e suspensão da exigibilidade',0.7,['liminar','suspensao da exigibilidade','art. 151','periculum','fumus']],
+    ['Pedidos: anulação/segurança concedida',0.6,['pedido','anulacao','seguranca','concessao']],
+    ['Valor da causa e fecho OAB',0.4,['valor da causa','nestes termos','oab']] ] },
+  administrativo: { nome:'Direito Administrativo', peca:'Mandado de segurança contra ato administrativo', enunciado:'Modelo guiado: servidor/candidato prejudicado por ato administrativo ilegal em concurso ou processo administrativo. Redija a peça cabível.', cabimento:['mandado de seguranca','acao ordinaria','anulacao de ato'], itens:[
+    ['Endereçamento e autoridade coatora',0.4,['excelentissimo','autoridade coatora','juizo']],
+    ['Qualificação do impetrante',0.3,['impetrante','qualificad']],
+    ['Ato administrativo impugnado descrito',0.7,['ato administrativo','edital','concurso','processo administrativo','decisao']],
+    ['Ilegalidade: competência/forma/motivo/objeto',1.0,['ilegalidade','competencia','motivo','desvio de finalidade','art. 37']],
+    ['Direito líquido e certo e prova pré-constituída',0.9,['direito liquido e certo','prova pre-constituida','documento']],
+    ['Prazo de 120 dias do MS observado',0.5,['120 dias','prazo','lei 12.016','12.016']],
+    ['Liminar e pedidos',0.7,['liminar','pedido','seguranca','anulacao']],
+    ['Valor da causa e fecho OAB',0.5,['valor da causa','nestes termos','oab']] ] },
+  constitucional: { nome:'Direito Constitucional', peca:'Mandado de segurança / habeas corpus / ação constitucional', enunciado:'Modelo guiado: ato de autoridade viola direito fundamental do cliente (liberdade, devido processo ou direito líquido e certo). Redija a peça constitucional cabível.', cabimento:['mandado de seguranca','habeas corpus','habeas data','acao popular'], itens:[
+    ['Endereçamento ao juízo/tribunal competente',0.4,['excelentissimo','tribunal','juizo','supremo','superior']],
+    ['Qualificação do impetrante/paciente',0.3,['impetrante','paciente','qualificad']],
+    ['Ato coator e autoridade identificados',0.7,['autoridade coatora','ato coator','constrangimento ilegal']],
+    ['Direito fundamental violado (CF art. 5º)',1.1,['art. 5','artigo 5','direito fundamental','devido processo','liberdade']],
+    ['Fundamento constitucional desenvolvido',0.9,['constituicao federal','garantia','principio','proporcionalidade']],
+    ['Liminar/medida urgente justificada',0.6,['liminar','urgencia','periculum','fumus']],
+    ['Pedidos: concessão da ordem',0.6,['pedido','concessao da ordem','seguranca','salvo-conduto']],
+    ['Fecho e assinatura OAB',0.4,['nestes termos','pede deferimento','oab']] ] },
+  empresarial: { nome:'Direito Empresarial', peca:'Petição inicial societária / recuperação / execução de título', enunciado:'Modelo guiado: sócio/credor prejudicado por ato societário ou título executivo inadimplido. Redija a peça cabível (dissolução parcial, cobrança ou execução).', cabimento:['peticao inicial','execucao','dissolucao parcial','acao de cobranca'], itens:[
+    ['Endereçamento ao juízo competente',0.4,['excelentissimo','vara','comarca','juizo']],
+    ['Qualificação das partes/empresa',0.4,['qualificad','cnpj','sociedade','socio']],
+    ['Fatos societários/contratuais narrados',0.7,['contrato social','socio','capital social','inadimplemento','titulo']],
+    ['Fundamento CC/Lei 11.101 (arts. 966, 1.029, 784 CPC)',1.0,['art. 966','1.029','784','lei 11.101','codigo civil']],
+    ['Tutela de urgência, se cabível',0.5,['tutela de urgencia','liminar','art. 300','perigo de dano']],
+    ['Pedidos: apuração, pagamento ou citação',0.9,['pedido','apuracao de haveres','pagamento','citacao','condenacao']],
+    ['Valor da causa e provas',0.6,['valor da causa','prova','documento']],
+    ['Fecho e assinatura OAB',0.5,['nestes termos','pede deferimento','oab']] ] }
+};
+function normalizarTextoPeca(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+function corrigirPecaPorCriterios(areaKey, texto) {
+  const area = AREAS_PECA[areaKey]; const norm = normalizarTextoPeca(texto);
+  const cabivel = area.cabimento.some(k => norm.includes(normalizarTextoPeca(k)));
+  const itens = area.itens.map(([nome, pontos, chaves]) => {
+    const achou = chaves.filter(k => norm.includes(normalizarTextoPeca(k))).length;
+    const presente = achou >= Math.min(2, chaves.length);
+    const parcial = !presente && achou >= 1;
+    return { nome, pontos, ganho: presente ? pontos : (parcial ? +(pontos / 2).toFixed(2) : 0), presente, parcial };
+  });
+  let nota = itens.reduce((s, i) => s + i.ganho, 0);
+  if (!cabivel) nota = Math.min(nota, 1.0); // peça inadequada: banca zera/limita — estimativa conservadora
+  const palavras = norm.split(/\s+/).filter(Boolean).length;
+  return { area: area.nome, pecaEsperada: area.peca, cabivel, itens, nota: +nota.toFixed(2), notaMax: 5, palavras,
+    ausentes: itens.filter(i => !i.presente).map(i => i.nome) };
+}
+let pecaAreaAtual = 'trabalho';
+function renderCorrecaoPeca() {
+  const opcoes = Object.entries(AREAS_PECA).map(([k, a]) => `<option value="${k}" ${k === pecaAreaAtual ? 'selected' : ''}>${a.nome} — ${a.peca}</option>`).join('');
+  const area = AREAS_PECA[pecaAreaAtual];
+  appContent.innerHTML = `<div class="max-w-3xl mx-auto space-y-6">
+    <header><h2 class="text-3xl font-bold text-gray-900">Correção de peça — 2ª fase</h2>
+    <p class="text-gray-500">Escolha a área, escreva ou cole sua peça e receba a correção estruturada pelo padrão de resposta da FGV: cabimento, itens pontuados presentes/ausentes e onde você perdeu décimos.</p></header>
+    <div class="bg-white p-6 rounded-xl border border-gray-100 space-y-4">
+      <label class="block text-sm font-bold text-gray-700">Área e peça modelo
+      <select id="peca-area" class="w-full mt-1 p-3 border border-gray-300 rounded-lg font-normal">${opcoes}</select></label>
+      <div class="bg-gray-50 p-4 rounded-lg text-sm text-gray-700"><strong>Enunciado-modelo:</strong> ${esc(area.enunciado)}
+      <p class="mt-2 text-gray-500"><strong>Espelho do que a banca pontua:</strong> ${area.itens.map(i => esc(i[0]) + ' (' + i[1].toFixed(1) + ')').join(' · ')}</p></div>
+      <textarea id="peca-texto" rows="16" class="w-full p-4 border border-gray-300 rounded-lg" placeholder="Cole aqui o texto completo da sua peça (endereçamento, fatos, fundamentos e pedidos)..."></textarea>
+      <button data-action="premium-peca-corrigir" class="w-full bg-gray-900 text-white font-bold py-4 rounded-xl">Corrigir pelo padrão FGV</button>
+      <p class="text-xs text-gray-400">Correção automatizada por critérios do padrão de resposta. É estimativa de estudo, não correção de professor humano e sem garantia de nota na prova.</p>
+    </div>
+    <div id="peca-resultado"></div>
+    <button data-action="show-premium" class="w-full text-gray-500 font-medium">Voltar ao Pacote Premium</button></div>`;
+  document.getElementById('peca-area').onchange = (e) => { pecaAreaAtual = e.target.value; renderCorrecaoPeca(); };
+}
+async function handleCorrigirPeca() {
+  const texto = document.getElementById('peca-texto').value || '';
+  if (texto.trim().length < 200) { alert('Cole a peça completa (pelo menos alguns parágrafos) para a correção fazer sentido.'); return; }
+  const r = corrigirPecaPorCriterios(pecaAreaAtual, texto);
+  try { await addDoc(collection(db, 'users', auth.currentUser.uid, 'correcoes_peca'), { area: pecaAreaAtual, nota: r.nota, cabivel: r.cabivel, ausentes: r.ausentes, palavras: r.palavras, criadoEm: Timestamp.now() }); } catch (e) {}
+  const linhas = r.itens.map(i => `<div class="flex justify-between py-2 border-b border-gray-100 text-sm"><span>${i.presente ? '✅' : (i.parcial ? '⚠️' : '❌')} ${esc(i.nome)}</span><strong class="${i.presente ? 'text-green-600' : 'text-red-500'}">${i.ganho.toFixed(2)}/${i.pontos.toFixed(1)}</strong></div>`).join('');
+  document.getElementById('peca-resultado').innerHTML = `<div class="bg-white p-6 rounded-xl border border-gray-100 space-y-3">
+    <h3 class="font-bold text-gray-900">Resultado — ${esc(r.area)}</h3>
+    <p class="text-5xl font-black ${r.nota >= 3 ? 'text-green-600' : 'text-red-500'}">${r.nota.toFixed(2)}<span class="text-xl text-gray-400">/5,00 estimados</span></p>
+    <p class="text-sm ${r.cabivel ? 'text-green-700' : 'text-red-600 font-bold'}">${r.cabivel ? '✅ Cabimento identificado: a peça corresponde ao modelo esperado (' + esc(r.pecaEsperada) + ').' : '❌ Cabimento não identificado: o texto não nomeia a peça esperada (' + esc(r.pecaEsperada) + '). Na FGV, peça inadequada pode zerar — nomeie a peça logo no início.'}</p>
+    ${linhas}
+    ${r.ausentes.length ? `<p class="text-sm text-gray-600"><strong>Onde você perdeu décimos:</strong> ${r.ausentes.map(esc).join('; ')}. Reescreva incluindo esses itens e corrija de novo.</p>` : '<p class="text-sm text-green-700">Todos os itens do padrão foram identificados. Agora refine fundamentação e pedidos.</p>'}
+    <p class="text-xs text-gray-400">Estimativa automatizada por critérios (${r.palavras} palavras analisadas). Não substitui correção humana nem garante nota.</p></div>`;
+  document.getElementById('peca-resultado').scrollIntoView({ behavior: 'smooth' });
+}
+
+// --- Simulado inédito com ranking anônimo ---
+let simuladoIneditoEstado = { apelido: '', enviado: false, pausado: false };
+async function buscarIneditas() {
+  let questoes = lerCacheQuestoes('ineditas');
+  if (!questoes || questoes.length < 50) {
+    const snap = await getDocs(query(collection(db, 'questoes_oab'), where('edicao', 'in', ['Inéditas', 'ineditas', 'Ineditas', 'Questões Inéditas']), limit(120)));
+    questoes = []; snap.forEach(d => questoes.push({ ...d.data(), id: d.id }));
+    if (questoes.length) gravarCacheQuestoes('ineditas', questoes);
+  }
+  return questoes;
+}
+function montarSimulado80(ineditas, complementosPorMateria) {
+  const usadas = new Set(); const escolhidas = [];
+  const porMateriaInedita = {};
+  ineditas.forEach(q => { const k = materiaKeyDe(q); (porMateriaInedita[k] = porMateriaInedita[k] || []).push(q); });
+  for (const [k, peso] of Object.entries(PESOS_PROVA)) {
+    const pool = embaralhar(porMateriaInedita[k] || []);
+    for (const q of pool.slice(0, peso)) { if (!usadas.has(q.id)) { usadas.add(q.id); escolhidas.push(q); } }
+  }
+  for (const [k, peso] of Object.entries(PESOS_PROVA)) {
+    const faltam = peso - escolhidas.filter(q => materiaKeyDe(q) === k).length;
+    if (faltam > 0) for (const q of embaralhar(complementosPorMateria[k] || [])) {
+      if (escolhidas.filter(x => materiaKeyDe(x) === k).length >= peso) break;
+      if (!usadas.has(q.id)) { usadas.add(q.id); escolhidas.push(q); }
+    }
+  }
+  const resto = embaralhar([...ineditas, ...Object.values(complementosPorMateria).flat()]);
+  for (const q of resto) { if (escolhidas.length >= 80) break; if (!usadas.has(q.id)) { usadas.add(q.id); escolhidas.push(q); } }
+  return embaralhar(escolhidas).slice(0, 80);
+}
+function renderSimuladoIneditoIntro() {
+  appContent.innerHTML = `<div class="max-w-2xl mx-auto space-y-6">
+    <header><h2 class="text-3xl font-bold text-gray-900">Simulado inédito com ranking</h2>
+    <p class="text-gray-500">80 questões na distribuição real da prova, priorizando as 100 inéditas do banco, cronômetro de 5 horas, sem gabarito durante a prova. No fim: gabarito comentado, sua projeção e sua posição no ranking anônimo dos alunos.</p></header>
+    <div class="bg-white p-6 rounded-xl border border-gray-100 space-y-4">
+      <label class="block text-sm font-bold text-gray-700">Apelido no ranking (sem nome completo nem e-mail)
+      <input id="sim-apelido" maxlength="24" class="w-full mt-1 p-3 border border-gray-300 rounded-lg font-normal" placeholder="Ex.: FuturoAdv48"></label>
+      <button data-action="premium-simulado-start" class="w-full bg-gray-900 text-white font-bold py-4 rounded-xl">Começar simulado de 80 questões</button>
+      <button data-action="premium-ranking" class="w-full bg-white border border-gray-300 text-gray-800 font-bold py-3 rounded-xl">Ver ranking atual</button>
+      <p class="text-xs text-gray-400">Você pode pausar o cronômetro durante a prova. Só a sua melhor pontuação entra no ranking, uma vez por conta.</p>
+    </div>
+    <div id="ranking-area"></div>
+    <button data-action="show-premium" class="w-full text-gray-500 font-medium">Voltar ao Pacote Premium</button></div>`;
+}
+async function startSimuladoInedito() {
+  const apelido = (document.getElementById('sim-apelido').value || '').trim().slice(0, 24) || 'Aluno OAB';
+  simuladoIneditoEstado = { apelido, enviado: false, pausado: false };
+  appContent.innerHTML = renderLoadingState();
+  try {
+    const ineditas = await buscarIneditas();
+    const complementos = {};
+    await Promise.all(Object.keys(PESOS_PROVA).map(async k => { complementos[k] = await buscarQuestoesMateria(k, PESOS_PROVA[k] + 4); }));
+    const questoes = montarSimulado80(ineditas, complementos);
+    if (questoes.length < 80) { appContent.innerHTML = `<p class="text-center p-10">Banco retornou ${questoes.length} questões; tente de novo em instantes.</p>`; return; }
+    quizOrigem = 'simulado_inedito'; quizReturnPath = 'premium'; metaQuestoesDoDia = 80;
+    iniciarQuiz(questoes, 'Simulado inédito (80)', 5 * 60 * 60, true);
+  } catch (e) { appContent.innerHTML = `<p class="text-red-500 text-center mt-10">Erro: ${esc(e.message)}</p>`; }
+}
+function alternarPausaCronometro() {
+  if (quizOrigem !== 'simulado_inedito') return;
+  simuladoIneditoEstado.pausado = !simuladoIneditoEstado.pausado;
+  const btn = document.getElementById('btn-pausar-cronometro');
+  if (btn) btn.textContent = simuladoIneditoEstado.pausado ? '▶ Retomar' : '⏸ Pausar';
+}
+async function relatorioSimuladoInedito() {
+  salvarSessaoEHistorico();
+  const uid = auth.currentUser.uid;
+  let rankingHtml = '<p class="text-sm text-gray-500">Ranking indisponível no momento.</p>', posicao = null, totalRanking = 0;
+  try {
+    const ref = doc(db, 'ranking_simulado_inedito', uid);
+    const atual = await getDoc(ref);
+    if (!simuladoIneditoEstado.enviado && (!atual.exists() || quizReport.acertos > (atual.data().acertos || 0))) {
+      await setDoc(ref, { apelido: simuladoIneditoEstado.apelido || 'Aluno OAB', acertos: quizReport.acertos, total: quizReport.total, atualizadoEm: Timestamp.now() });
+    }
+    simuladoIneditoEstado.enviado = true;
+    const snap = await getDocs(query(collection(db, 'ranking_simulado_inedito'), orderBy('acertos', 'desc'), limit(100)));
+    const lista = []; snap.forEach(d => lista.push({ id: d.id, ...d.data() }));
+    totalRanking = lista.length;
+    posicao = lista.findIndex(x => x.id === uid) + 1;
+    rankingHtml = lista.slice(0, 10).map((x, i) => `<div class="flex justify-between py-2 border-b border-gray-100 text-sm ${x.id === uid ? 'font-black text-gray-900' : ''}"><span>${i + 1}º · ${esc(x.apelido || 'Aluno OAB')}${x.id === uid ? ' (você)' : ''}</span><strong>${x.acertos}/${x.total || 80}</strong></div>`).join('')
+      + (totalRanking <= 1 ? '<p class="text-xs text-gray-400 mt-2">Você é o primeiro no ranking — ele cresce conforme os alunos fazem o simulado.</p>' : '');
+  } catch (e) { rankingHtml = '<p class="text-sm text-gray-500">Não foi possível gravar/ler o ranking agora (permissão ou conexão). Seu resultado abaixo está salvo no seu histórico.</p>'; }
+  const gabarito = quizQuestoes.map((q, i) => {
+    const d = quizDetalhes[i] || {};
+    return `<details class="bg-white p-4 rounded-xl border border-gray-100"><summary class="font-bold cursor-pointer text-sm">${i + 1}. ${esc(nomeMateria(materiaKeyDe(q)))} — ${d.acertou ? '✅ acertou' : '❌ errou'} · gabarito ${String(q.correta || '').toUpperCase()}</summary>
+    <p class="text-sm text-gray-700 mt-2">${esc(q.enunciado || '')}</p>
+    ${q.comentario ? `<p class="text-sm text-gray-600 mt-2"><strong>Comentário:</strong> ${esc(q.comentario)}</p>` : ''}</details>`;
+  }).join('');
+  appContent.innerHTML = `<div class="max-w-3xl mx-auto space-y-6">
+    <header class="text-center"><h2 class="text-3xl font-bold text-gray-900">Simulado inédito — resultado</h2>
+    <p class="text-6xl font-black ${quizReport.acertos >= 40 ? 'text-green-600' : 'text-red-500'} mt-4">${quizReport.acertos}<span class="text-2xl text-gray-400">/80</span></p>
+    <p class="font-bold ${quizReport.acertos >= 40 ? 'text-green-600' : 'text-red-500'}">${quizReport.acertos >= 40 ? 'Acima da linha de corte (40/80) neste simulado.' : 'Abaixo da linha de corte: faltam ' + (40 - quizReport.acertos) + ' acertos. O gabarito comentado abaixo mostra onde recuperar.'}</p>
+    ${posicao ? `<p class="text-gray-600 mt-2">Sua posição no ranking: <strong>${posicao}º de ${totalRanking}</strong> aluno(s).</p>` : ''}</header>
+    <div class="bg-white p-6 rounded-xl border border-gray-100"><h3 class="font-bold mb-2">Ranking anônimo (top 10)</h3>${rankingHtml}</div>
+    <div class="space-y-3"><h3 class="font-bold text-gray-900">Gabarito comentado</h3>${gabarito}</div>
+    <button data-action="show-premium" class="w-full bg-gray-900 text-white font-bold py-4 rounded-xl">Voltar ao Pacote Premium</button></div>`;
+}
+async function renderRankingAtual() {
+  const area = document.getElementById('ranking-area');
+  if (area) area.innerHTML = '<p class="text-sm text-gray-500">Carregando ranking...</p>';
+  try {
+    const snap = await getDocs(query(collection(db, 'ranking_simulado_inedito'), orderBy('acertos', 'desc'), limit(20)));
+    const lista = []; snap.forEach(d => lista.push(d.data()));
+    const html = lista.length ? lista.map((x, i) => `<div class="flex justify-between py-2 border-b border-gray-100 text-sm"><span>${i + 1}º · ${esc(x.apelido || 'Aluno OAB')}</span><strong>${x.acertos}/${x.total || 80}</strong></div>`).join('')
+      : '<p class="text-sm text-gray-500">Ninguém fez o simulado ainda. Seja o primeiro do ranking.</p>';
+    if (area) area.innerHTML = `<div class="bg-white p-6 rounded-xl border border-gray-100"><h3 class="font-bold mb-2">Ranking do simulado inédito</h3>${html}</div>`;
+  } catch (e) { if (area) area.innerHTML = '<p class="text-sm text-gray-500">Ranking indisponível no momento.</p>'; }
+}
+
+// --- Ebook lei seca esquematizada (PDF gerado no aparelho do aluno) ---
+const ESQUEMAS_LEI_SECA_EXTRA = [
+  ['etica','Estatuto da OAB, art. 27','Incompatibilidade x impedimento?','Incompatibilidade (art. 28): proibição total. Impedimento (art. 30): proibição parcial, ex.: servidor público não advoga contra a Fazenda que o remunera.'],
+  ['constitucional','CF, art. 5º, LXXVIII','Duração razoável do processo?','Garantia fundamental: meios que garantam celeridade da tramitação, judicial e administrativa.'],
+  ['civil','CC, art. 421','Função social do contrato?','Liberdade contratual exercida nos limites da função social; intervenção mínima e excepcionalidade da revisão (Lei da Liberdade Econômica).'],
+  ['processo_civil','CPC, art. 9º e 10','Contraditório e vedação à decisão surpresa?','Não se decide contra a parte sem ouvi-la; juiz não pode decidir com fundamento não debatido, mesmo de ofício.'],
+  ['penal','CP, art. 59','Fixação da pena-base?','Culpabilidade, antecedentes, conduta social, personalidade, motivos, circunstâncias e consequências do crime e comportamento da vítima.'],
+  ['administrativo','Lei 14.133/2021, art. 75','Dispensa de licitação: exemplo clássico?','Contratação de pequeno valor, emergência e licitação deserta/fracassada, nas hipóteses legais.'],
+  ['tributario','CTN, art. 142','Lançamento tributário?','Procedimento administrativo que constitui o crédito tributário: verifica fato gerador, matéria tributável, montante e sujeito passivo.'],
+  ['trabalho','CLT, art. 7º CF','FGTS e seguro-desemprego?','Direitos do art. 7º da CF: FGTS, seguro-desemprego, salário mínimo, 13º, férias + 1/3 e aviso prévio proporcional.']
+];
+function dadosEbookLeiSeca() {
+  const grupos = {};
+  [...FLASHCARDS_LEI_SECA, ...ESQUEMAS_LEI_SECA_EXTRA].forEach(c => { (grupos[c[0]] = grupos[c[0]] || []).push(c); });
+  return Object.entries(grupos).sort((a, b) => (PESOS_PROVA[b[0]] || 0) - (PESOS_PROVA[a[0]] || 0));
+}
+function renderEbook() {
+  const grupos = dadosEbookLeiSeca();
+  const total = grupos.reduce((s, [, c]) => s + c.length, 0);
+  appContent.innerHTML = `<div class="max-w-3xl mx-auto space-y-6">
+    <header><h2 class="text-3xl font-bold text-gray-900">Ebook: Lei Seca Esquematizada</h2>
+    <p class="text-gray-500">${total} quadros dos artigos que mais caem, por disciplina de maior peso para a menor — os mesmos dos flashcards, ampliados e organizados para baixar e revisar offline.</p></header>
+    <div class="bg-gray-900 text-white p-6 rounded-2xl">
+      <p class="text-xs font-bold tracking-widest text-yellow-400">MEU PLANNER OAB</p>
+      <h3 class="text-2xl font-black mt-1">Lei Seca Esquematizada</h3>
+      <p class="text-sm text-gray-300 mt-1">PDF gerado na hora, no seu aparelho. Sem promessa de aprovação: é revisão organizada do que a banca mais cobra.</p>
+      <button data-action="premium-ebook-download" class="mt-4 bg-yellow-500 text-gray-900 font-black py-3 px-6 rounded-xl">⬇ Baixar PDF do ebook</button>
+      <p id="ebook-status" class="text-xs text-gray-400 mt-3"></p>
+    </div>
+    ${grupos.map(([k, cards]) => `<div class="bg-white p-6 rounded-xl border border-gray-100"><h3 class="font-bold text-gray-900">${esc(nomeMateria(k))} <span class="text-gray-400 text-sm">· vale ${PESOS_PROVA[k] || 2} na prova · ${cards.length} quadros</span></h3>
+      ${cards.map(c => `<div class="py-3 border-b border-gray-100 text-sm"><p class="font-bold text-gray-800">${esc(c[1])} — ${esc(c[2])}</p><p class="text-gray-600 mt-1">${esc(c[3])}</p></div>`).join('')}</div>`).join('')}
+    <button data-action="show-premium" class="w-full text-gray-500 font-medium">Voltar ao Pacote Premium</button></div>`;
+}
+async function baixarEbookPdf() {
+  const status = document.getElementById('ebook-status');
+  try {
+    if (status) status.textContent = 'Gerando PDF...';
+    if (!window.jspdf) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+    const W = 210, M = 18; let y = 0;
+    const novaPagina = () => { pdf.addPage(); y = 20; };
+    const texto = (t, tam, estilo, cor) => { pdf.setFontSize(tam); pdf.setFont('helvetica', estilo); pdf.setTextColor(...cor);
+      pdf.splitTextToSize(t, W - 2 * M).forEach(linha => { if (y > 278) novaPagina(); pdf.text(linha, M, y); y += tam * 0.52; }); };
+    pdf.setFillColor(11, 31, 58); pdf.rect(0, 0, 210, 297, 'F');
+    pdf.setTextColor(232, 193, 90); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(13);
+    pdf.text('MEU PLANNER OAB', M, 60);
+    pdf.setTextColor(255, 255, 255); pdf.setFontSize(34);
+    pdf.splitTextToSize('Lei Seca Esquematizada', W - 2 * M).forEach((l, i) => pdf.text(l, M, 82 + i * 15));
+    pdf.setDrawColor(232, 193, 90); pdf.setLineWidth(1.2); pdf.line(M, 118, 70, 118);
+    pdf.setFontSize(13); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(219, 230, 243);
+    pdf.splitTextToSize('Os artigos que mais caem na 1ª fase, em quadros por disciplina de maior peso. Revisão organizada, sem promessa de aprovação.', W - 2 * M).forEach((l, i) => pdf.text(l, M, 132 + i * 7));
+    novaPagina();
+    for (const [k, cards] of dadosEbookLeiSeca()) {
+      texto(nomeMateria(k) + '  ·  vale ' + (PESOS_PROVA[k] || 2) + ' na prova', 16, 'bold', [11, 31, 58]); y += 2;
+      pdf.setDrawColor(232, 193, 90); pdf.setLineWidth(0.8); pdf.line(M, y, 60, y); y += 7;
+      for (const c of cards) {
+        texto(c[1] + ' — ' + c[2], 11.5, 'bold', [20, 36, 61]);
+        texto(c[3], 11, 'normal', [51, 65, 85]); y += 4;
+      }
+      y += 6;
+    }
+    texto('Meu Planner OAB — diagnóstico dos 40 pontos, tutor de erros, revisão em áudio, aulas, flashcards, correção de peça, simulado inédito com ranking e acesso até passar. R$ 47 uma vez.', 10, 'italic', [100, 116, 139]);
+    pdf.save('lei-seca-esquematizada-meu-planner-oab.pdf');
+    if (status) status.textContent = 'PDF baixado. Boa revisão!';
+  } catch (e) { if (status) status.textContent = 'Não foi possível gerar o PDF agora. Os quadros completos estão logo abaixo nesta tela.'; }
+}
