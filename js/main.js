@@ -4,7 +4,7 @@
  * ========================================================
  */
 
-import { auth, db } from './auth.js'; 
+import { auth, db } from './auth.js?v=20270101-premium-master'; 
 import { 
     doc, getDoc, collection, getDocs, query, where, updateDoc,
     setDoc, addDoc, increment, limit, Timestamp, deleteDoc, orderBy, documentId, startAt
@@ -158,6 +158,12 @@ function renderAdminDashboard(userData) {
                     <span class="bg-blue-100 text-blue-800 text-xs font-bold px-3 py-1 rounded-full">MODO GESTOR</span>
                 </div>
             </header>
+
+            <div data-action="show-premium" class="bg-gray-900 text-white p-6 rounded-2xl shadow-lg mb-8 cursor-pointer hover:shadow-xl transition">
+                <p class="text-xs font-bold tracking-widest text-yellow-400">PACOTE PREMIUM · ACESSO MASTER</p>
+                <h3 class="text-xl font-bold mt-1">Diagnóstico + tutor + áudio + correção de peça</h3>
+                <p class="text-sm text-gray-300 mt-1">Simulado inédito com ranking, ebook de lei seca, aulas, flashcards e acesso até passar. Toque para abrir — o master vê tudo sem precisar de compra.</p>
+            </div>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <button data-action="admin-manage-users" class="bg-white p-8 rounded-xl shadow-sm border border-gray-200 hover:border-blue-500 hover:shadow-lg transition text-left group">
