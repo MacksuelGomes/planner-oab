@@ -990,17 +990,45 @@ async function renderAudioDia() {
     <details class="bg-white p-5 rounded-xl border border-gray-100"><summary class="font-bold cursor-pointer">Ler o roteiro do áudio</summary><p class="text-sm text-gray-600 mt-3 leading-relaxed">${esc(premiumEstado.audioTexto)}</p></details>
     <button data-action="show-premium" class="w-full text-gray-500 font-medium">Voltar ao Pacote Premium</button></div>`;
 }
+function melhorVozPortugues() {
+  const vozes = speechSynthesis.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith('pt'));
+  if (!vozes.length) return null;
+  const pontuar = v => {
+    const nome = (v.name || '').toLowerCase();
+    let pontos = 0;
+    if (v.lang.toLowerCase() === 'pt-br') pontos += 40;
+    if (nome.includes('natural') || nome.includes('neural')) pontos += 60;
+    if (nome.includes('google')) pontos += 50;
+    if (nome.includes('francisca') || nome.includes('antonio') || nome.includes('antônio')) pontos += 45;
+    if (nome.includes('luciana') || nome.includes('joana') || nome.includes('felipe')) pontos += 35;
+    if (nome.includes('microsoft')) pontos += 15;
+    if (nome.includes('espeak') || nome.includes('compact') || nome.includes('eloquence')) pontos -= 80;
+    if (v.localService === false) pontos += 10;
+    return pontos;
+  };
+  return vozes.slice().sort((a, b) => pontuar(b) - pontuar(a))[0];
+}
 function tocarAudioDia() {
   if (!('speechSynthesis' in window)) { alert('Seu navegador não tem leitura em voz. Leia o roteiro abaixo.'); return; }
   speechSynthesis.cancel();
-  const partes = premiumEstado.audioTexto.match(/[^.!?]+[.!?]+/g) || [premiumEstado.audioTexto];
-  partes.forEach(p => {
-    const u = new SpeechSynthesisUtterance(p.trim());
-    u.lang = 'pt-BR'; u.rate = 1.02;
-    const voz = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('pt'));
-    if (voz) u.voice = voz;
-    speechSynthesis.speak(u);
-  });
+  const falar = () => {
+    const voz = melhorVozPortugues();
+    const partes = premiumEstado.audioTexto.match(/[^.!?]+[.!?]+/g) || [premiumEstado.audioTexto];
+    partes.forEach(p => {
+      const u = new SpeechSynthesisUtterance(p.trim());
+      u.lang = 'pt-BR'; u.rate = 0.96; u.pitch = 1;
+      if (voz) u.voice = voz;
+      speechSynthesis.speak(u);
+    });
+  };
+  // Alguns navegadores carregam a lista de vozes depois do primeiro clique.
+  if (speechSynthesis.getVoices().length) falar();
+  else {
+    let falado = false;
+    const tentar = () => { if (!falado) { falado = true; falar(); } };
+    speechSynthesis.addEventListener('voiceschanged', tentar, { once: true });
+    setTimeout(tentar, 600);
+  }
 }
 function renderAulas() {
   const grupos = {};
