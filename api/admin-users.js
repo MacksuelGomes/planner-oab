@@ -65,6 +65,22 @@ function isoOuNull(valor) {
   return isNaN(d) ? null : d.toISOString();
 }
 
+
+function normalizarResultadoProvaReal(r) {
+  if (!r || typeof r !== 'object') return null;
+  const acertos = Number(r.acertos1Fase);
+  if (!Number.isInteger(acertos) || acertos < 0 || acertos > 80) return null;
+  const nota = r.nota2Fase == null ? null : Number(r.nota2Fase);
+  return {
+    exame: String(r.exame || '').slice(0, 10),
+    acertos1Fase: acertos,
+    nota2Fase: nota != null && !isNaN(nota) && nota >= 0 && nota <= 10 ? nota : null,
+    area2Fase: String(r.area2Fase || '').slice(0, 30),
+    passou1Fase: acertos >= 40,
+    atualizadoEm: isoOuNull(r.atualizadoEm),
+  };
+}
+
 async function listarAcessos() {
   const [authUsers, docsSnap] = await Promise.all([
     (async () => {
@@ -97,6 +113,7 @@ async function listarAcessos() {
       excluido: d.excluido === true,
       criadoEm: isoOuNull(u.metadata && u.metadata.creationTime) || isoOuNull(d.createdAt) || isoOuNull(d.criadoEm),
       ultimoAcesso: isoOuNull(u.metadata && u.metadata.lastSignInTime) || isoOuNull(d.ultimoLogin),
+      resultadoProvaReal: normalizarResultadoProvaReal(d.resultadoProvaReal),
     };
   });
   // Documentos sem conta no Auth (ex.: cadastros antigos) tambem aparecem.
@@ -114,6 +131,7 @@ async function listarAcessos() {
       excluido: d.excluido === true,
       criadoEm: isoOuNull(d.createdAt) || isoOuNull(d.criadoEm),
       ultimoAcesso: isoOuNull(d.ultimoLogin),
+      resultadoProvaReal: normalizarResultadoProvaReal(d.resultadoProvaReal),
     });
   });
   lista.sort((a, b) => String(b.criadoEm || '').localeCompare(String(a.criadoEm || '')));

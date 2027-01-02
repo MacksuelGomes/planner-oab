@@ -7,7 +7,7 @@
 import { auth, db } from './auth.js?v=20270101-premium-master'; 
 import { 
     doc, getDoc, collection, getDocs, query, where, updateDoc,
-    setDoc, addDoc, increment, limit, Timestamp, deleteDoc, orderBy, documentId, startAt
+    setDoc, addDoc, increment, limit, Timestamp, deleteDoc, deleteField, orderBy, documentId, startAt
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 console.log("🚀 main.js: Carregado (Acesso Automático Ativado).");
@@ -180,6 +180,22 @@ function renderAdminDashboard(userData) {
                     </div>
                     <h3 class="text-xl font-bold text-gray-900">Banco de Questões</h3>
                     <p class="text-sm text-gray-500 mt-2">Liste, edite ou apague questões existentes.</p>
+                </button>
+
+                <button data-action="show-comunidade" class="bg-white p-8 rounded-xl shadow-sm border border-gray-200 hover:border-green-500 hover:shadow-lg transition text-left group">
+                    <div class="w-14 h-14 bg-green-100 text-green-600 rounded-xl flex items-center justify-center text-3xl mb-4 group-hover:scale-110 transition">
+                        <ion-icon name="chatbubbles"></ion-icon>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-900">Comunidade dos alunos</h3>
+                    <p class="text-sm text-gray-500 mt-2">Participe do mural e apague qualquer mensagem que quebre as regras.</p>
+                </button>
+
+                <button data-action="admin-resultados-reais" class="bg-white p-8 rounded-xl shadow-sm border border-gray-200 hover:border-amber-500 hover:shadow-lg transition text-left group">
+                    <div class="w-14 h-14 bg-amber-100 text-amber-600 rounded-xl flex items-center justify-center text-3xl mb-4 group-hover:scale-110 transition">
+                        <ion-icon name="trophy"></ion-icon>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-900">Resultados na prova real</h3>
+                    <p class="text-sm text-gray-500 mt-2">Pontuações privadas informadas pelos alunos: quem passou e a taxa da 1ª fase.</p>
                 </button>
 
                 <button data-action="show-create-question-form" class="bg-white p-8 rounded-xl shadow-sm border border-gray-200 hover:border-green-500 hover:shadow-lg transition text-left group">
@@ -471,6 +487,11 @@ document.addEventListener('click', async (e) => {
             case 'show-create-question-form': appContent.innerHTML = renderCreateQuestionForm(); break;
             case 'admin-list-questions': await renderAdminQuestionList(); break;
             case 'admin-delete-question': await handleDeleteQuestion(btn.dataset.id); break;
+            case 'admin-resultados-reais': await renderAdminResultadosReais(); break;
+            case 'show-comunidade': await renderComunidade(); break;
+            case 'comunidade-apagar': await handleApagarMensagemComunidade(btn.dataset.id); break;
+            case 'show-resultado-real': await renderResultadoReal(); break;
+            case 'resultado-apagar': await handleApagarResultadoReal(); break;
 
             // ALUNO
             case 'show-free-study': quizReturnPath = 'menu'; appContent.innerHTML = renderFreeStudyMenu(); break;
@@ -525,6 +546,8 @@ document.addEventListener('submit', async (e) => {
     if (e.target.id === 'form-planner-setup') { e.preventDefault(); await handleSavePlannerSetup(e.target); }
     if (e.target.id === 'form-plano-oab') { e.preventDefault(); const f=e.target; await updateDoc(doc(db,'users',auth.currentUser.uid),{ planoOAB:{ dataProva:f.dataProva.value, horasDia:parseFloat(f.horasDia.value)||2, diasSemana:parseInt(f.diasSemana.value)||5 }, metaDiaria:parseInt(f.metaDiaria.value)||20 }); await renderHoje(); }
     if (e.target.id === 'form-create-question') { e.preventDefault(); await handleCreateQuestionSubmit(e.target); }
+    if (e.target.id === 'form-comunidade') { e.preventDefault(); await handlePostarComunidade(e.target); }
+    if (e.target.id === 'form-resultado-real') { e.preventDefault(); await handleSalvarResultadoReal(e.target); }
 });
 
 // --- [ LÓGICA DE ESTUDO (REPLICADA PARA MANTER FUNCIONALIDADE) ] ---
@@ -552,7 +575,7 @@ gravarProgresso().catch(e => console.error("Erro ao gravar progresso:", e));
 if (isSimuladoMode) { handleProximaQuestao(); return; } const feedbackArea = document.getElementById('quiz-feedback-area'); feedbackArea.classList.remove('hidden'); let feedbackClass = acertou ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'; let feedbackTitle = acertou ? 'Acertou! \u{1F389}' : 'Errou \u{1F614}'; if (acertou && isChute) { feedbackClass = 'bg-yellow-50 border-yellow-200'; feedbackTitle = 'Acertou (Chute) \u26A0\uFE0F'; } feedbackArea.innerHTML = `<div class="p-6 rounded-xl border ${feedbackClass}"><h3 class="font-bold ${acertou ? (isChute ? 'text-yellow-800' : 'text-green-800') : 'text-red-800'} mb-2 text-xl">${feedbackTitle}</h3><p class="text-gray-700 mb-2">A alternativa correta é a <strong>${correta.toUpperCase()}</strong>.</p>${questao.comentario ? `<div class="mt-4 p-4 bg-white/50 rounded text-sm text-gray-800 border border-gray-200"><strong>Comentário:</strong> ${questao.comentario}</div>` : ''}</div>`; feedbackArea.scrollIntoView({ behavior: 'smooth', block: 'center' }); const btn = document.getElementById('btn-quiz-action'); btn.textContent = "Próxima Questão \u2192"; btn.dataset.action = "proxima-questao"; btn.classList.replace('bg-gray-900', 'bg-blue-600'); }
 async function handleProximaQuestao() { quizIndexAtual++; const fimPorMeta = (quizReturnPath === 'menu' && quizIndexAtual >= metaQuestoesDoDia); if (quizIndexAtual >= quizQuestoes.length || fimPorMeta) { renderRelatorioFinal(); if (quizReturnPath === 'planner') { const user = auth.currentUser; const ref = doc(db, 'users', user.uid); getDoc(ref).then(snap => { updateDoc(ref, { cicloIndex: (snap.data().cicloIndex + 1) % CICLO_DE_ESTUDOS.length }); }); } } else { alternativaSelecionada = null; respostaConfirmada = false; renderQuizUI(); window.scrollTo(0,0); } }
 function renderRelatorioFinal() { if (cronometroInterval) clearInterval(cronometroInterval); if (quizOrigem === 'diagnostico40') return relatorioDiagnostico40(); if (quizOrigem === 'simulado_inedito') return relatorioSimuladoInedito(); salvarSessaoEHistorico(); const porMateria = {}; quizDetalhes.forEach(d => { porMateria[d.materia] = porMateria[d.materia] || {total:0,acertos:0}; porMateria[d.materia].total++; if(d.acertou) porMateria[d.materia].acertos++; }); const breakdown = Object.entries(porMateria).sort((a,b)=>(a[1].acertos/a[1].total)-(b[1].acertos/b[1].total)).map(([k,v])=>`<div class="flex justify-between py-2 border-b border-gray-100 text-sm"><span>${esc(nomeMateria(k))}</span><strong class="${v.acertos/v.total>=0.5?'text-green-600':'text-red-500'}">${v.acertos}/${v.total}</strong></div>`).join(''); const corte = quizEhSimulado ? `<p class="mt-4 font-bold ${quizReport.acertos>=40?'text-green-600':'text-red-500'}">${quizReport.acertos>=40?'Acima da linha de corte (40/80).':'Abaixo da linha de corte (40/80): faltam '+(40-quizReport.acertos)+' acertos.'}</p>` : ''; const perc = quizReport.total > 0 ? ((quizReport.acertos / quizReport.total) * 100).toFixed(0) : 0; appContent.innerHTML = `<div class="text-center max-w-md mx-auto pt-10"><h2 class="text-3xl font-bold text-gray-900 mb-2">Sessão Concluída!</h2><div class="grid grid-cols-3 gap-4 mb-8 mt-8"><div class="bg-green-50 p-4 rounded-xl border border-green-100"><p class="text-xs font-bold text-green-600 uppercase">Acertos</p><p class="text-3xl font-bold text-green-800">${quizReport.acertos}</p></div><div class="bg-red-50 p-4 rounded-xl border border-red-100"><p class="text-xs font-bold text-red-600 uppercase">Erros</p><p class="text-3xl font-bold text-red-800">${quizReport.erros}</p></div><div class="bg-blue-50 p-4 rounded-xl border border-blue-100"><p class="text-xs font-bold text-blue-600 uppercase">Taxa</p><p class="text-3xl font-bold text-blue-800">${perc}%</p></div></div>${corte}${breakdown?`<div class="text-left bg-white p-5 rounded-xl border border-gray-100 mb-6"><h3 class="font-bold text-gray-900 mb-2">Por matéria (pior → melhor)</h3>${breakdown}</div>`:''}<div class="grid grid-cols-2 gap-3 mb-3"><button data-action="start-revisoes" class="bg-red-600 text-white font-bold py-3 rounded-xl hover:bg-red-700">Revisões vencidas</button><button data-action="start-adaptativo" class="bg-purple-600 text-white font-bold py-3 rounded-xl hover:bg-purple-700">Adaptativo (20)</button></div><button data-action="show-hoje" class="w-full bg-blue-600 text-white font-bold py-3 rounded-xl mb-3 hover:bg-blue-700">Ver plano de hoje</button><button data-action="student-voltar-menu" class="w-full bg-gray-900 text-white font-bold py-4 rounded-xl shadow-lg hover:bg-black transition">Voltar ao Menu Principal</button></div>`; }
-function renderStudentDashboard(userData, stats, topTemas) { let temasHtml = topTemas.length > 0 ? `<ul class="space-y-3 mt-4">` + topTemas.map(t => `<li class="flex justify-between items-center text-sm border-b border-gray-100 pb-2"><span class="text-gray-700 truncate w-3/4">${t.nome}</span><span class="font-bold text-red-500 bg-red-50 px-2 py-0.5 rounded">${t.erros} erros</span></li>`).join('') + `</ul>` : `<p class="text-sm text-gray-400 mt-4 italic">Continue estudando para gerar seu Raio-X.</p>`; return `<header class="mb-8"><h1 class="text-3xl font-bold text-gray-900">Olá, <span class="text-blue-600">${userData.nome || 'Aluno'}</span>! 👋</h1><p class="text-gray-500">Sua preparação para a OAB continua.</p></header><div data-action="show-premium" class="bg-gray-900 text-white p-6 rounded-2xl shadow-lg mb-8 cursor-pointer hover:shadow-xl transition"><p class="text-xs font-bold tracking-widest text-yellow-400">PACOTE PREMIUM INCLUÍDO</p><h3 class="text-xl font-bold mt-1">Diagnóstico + tutor + áudio + correção de peça</h3><p class="text-sm text-gray-300 mt-1">Simulado inédito com ranking, ebook de lei seca, aulas, flashcards e acesso até passar. Toque para abrir.</p></div><div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8"><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Questões</p><p class="text-2xl font-bold text-gray-900 mt-1">${stats.totalResolvidas}</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Acertos</p><p class="text-2xl font-bold text-blue-600 mt-1">${stats.taxaGlobal}%</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Dias</p><p class="text-2xl font-bold text-gray-900 mt-1">${userData.totalDiasEstudo || 0}</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Sequência</p><p class="text-2xl font-bold text-orange-500 mt-1">🔥 ${userData.sequenciaDias || 0}</p></div></div><div class="grid md:grid-cols-3 gap-6"><div class="md:col-span-2 space-y-4"><h2 class="text-xl font-bold text-gray-800 mb-4">Menu de Estudos</h2><div data-action="show-guided-planner" class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 hover:border-blue-300 hover:shadow-md transition cursor-pointer flex items-center gap-4 group"><div class="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-2xl group-hover:scale-110 transition"><ion-icon name="calendar"></ion-icon></div><div><h3 class="text-lg font-bold text-gray-900 group-hover:text-blue-600 transition">Planner Guiado</h3><p class="text-sm text-gray-500">Ciclo automático: ${userData.metaDiaria || 20} questões/dia.</p></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-hoje" class="bg-blue-600 p-5 rounded-xl shadow-sm hover:shadow-md transition cursor-pointer text-white"><div class="text-2xl mb-2"><ion-icon name="today"></ion-icon></div><h3 class="font-bold">Hoje: diagnóstico e plano</h3><p class="text-sm text-blue-100">Fila do dia até a prova</p></div><div data-action="start-adaptativo" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-purple-300 hover:shadow-md transition cursor-pointer"><div class="text-purple-500 text-2xl mb-2"><ion-icon name="git-branch"></ion-icon></div><h3 class="font-bold text-gray-900">Adaptativo (20)</h3><p class="text-sm text-gray-500">Ponderado pelas suas fracas</p></div><div data-action="start-revisoes" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-red-300 hover:shadow-md transition cursor-pointer"><div class="text-red-500 text-2xl mb-2"><ion-icon name="repeat"></ion-icon></div><h3 class="font-bold text-gray-900">Revisão espaçada</h3><p class="text-sm text-gray-500">1 · 3 · 7 · 15 · 30 dias</p></div><div data-action="show-graficos" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-green-300 hover:shadow-md transition cursor-pointer"><div class="text-green-500 text-2xl mb-2"><ion-icon name="bar-chart"></ion-icon></div><h3 class="font-bold text-gray-900">Gráficos</h3><p class="text-sm text-gray-500">Matérias, constância, simulados</p></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-caderno-erros" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-red-200 hover:shadow-md transition cursor-pointer"><div class="text-red-500 text-2xl mb-2"><ion-icon name="alert-circle"></ion-icon></div><h3 class="font-bold text-gray-900">Caderno de Erros</h3></div><div data-action="show-caderno-acertos" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-green-200 hover:shadow-md transition cursor-pointer"><div class="text-green-500 text-2xl mb-2"><ion-icon name="checkmark-circle"></ion-icon></div><h3 class="font-bold text-gray-900">Caderno de Acertos</h3></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-simulados-menu" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-purple-200 hover:shadow-md transition cursor-pointer"><div class="text-purple-500 text-2xl mb-2"><ion-icon name="document-text"></ion-icon></div><h3 class="font-bold text-gray-900">Simulados</h3></div><div data-action="show-free-study" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-gray-300 hover:shadow-md transition cursor-pointer"><div class="text-gray-500 text-2xl mb-2"><ion-icon name="library"></ion-icon></div><h3 class="font-bold text-gray-900">Estudo Livre</h3></div></div></div><div class="space-y-6"><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100"><h3 class="text-lg font-bold text-gray-900 mb-4">Desempenho Geral</h3><div class="relative h-48 w-full"><canvas id="performanceChart"></canvas></div></div><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100"><div class="flex items-center gap-2 mb-2"><ion-icon name="warning" class="text-orange-500"></ion-icon><h3 class="text-lg font-bold text-gray-900">Pontos de Atenção</h3></div><p class="text-xs text-gray-500">Temas que você mais errou recentemente:</p>${temasHtml}</div><div class="text-center pt-2"><button data-action="resetar-desempenho" class="text-xs text-red-400 hover:text-red-600 font-medium">Resetar progresso</button></div></div></div>`; }
+function renderStudentDashboard(userData, stats, topTemas) { let temasHtml = topTemas.length > 0 ? `<ul class="space-y-3 mt-4">` + topTemas.map(t => `<li class="flex justify-between items-center text-sm border-b border-gray-100 pb-2"><span class="text-gray-700 truncate w-3/4">${t.nome}</span><span class="font-bold text-red-500 bg-red-50 px-2 py-0.5 rounded">${t.erros} erros</span></li>`).join('') + `</ul>` : `<p class="text-sm text-gray-400 mt-4 italic">Continue estudando para gerar seu Raio-X.</p>`; return `<header class="mb-8"><h1 class="text-3xl font-bold text-gray-900">Olá, <span class="text-blue-600">${userData.nome || 'Aluno'}</span>! 👋</h1><p class="text-gray-500">Sua preparação para a OAB continua.</p></header><div data-action="show-premium" class="bg-gray-900 text-white p-6 rounded-2xl shadow-lg mb-8 cursor-pointer hover:shadow-xl transition"><p class="text-xs font-bold tracking-widest text-yellow-400">PACOTE PREMIUM INCLUÍDO</p><h3 class="text-xl font-bold mt-1">Diagnóstico + tutor + áudio + correção de peça</h3><p class="text-sm text-gray-300 mt-1">Simulado inédito com ranking, ebook de lei seca, aulas, flashcards e acesso até passar. Toque para abrir.</p></div><div class="grid md:grid-cols-2 gap-4 mb-8"><div data-action="show-comunidade" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-green-300 hover:shadow-md transition cursor-pointer"><div class="text-green-600 text-2xl mb-2"><ion-icon name="chatbubbles"></ion-icon></div><h3 class="font-bold text-gray-900">Comunidade dos alunos</h3><p class="text-sm text-gray-500">Converse com quem também está se preparando: dúvidas, rotina e apoio.</p></div><div data-action="show-resultado-real" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-amber-300 hover:shadow-md transition cursor-pointer"><div class="text-amber-600 text-2xl mb-2"><ion-icon name="trophy"></ion-icon></div><h3 class="font-bold text-gray-900">Minha pontuação na prova real</h3><p class="text-sm text-gray-500">Privado: só a equipe do Planner vê. Conte como foi na prova de verdade.</p></div></div><div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8"><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Questões</p><p class="text-2xl font-bold text-gray-900 mt-1">${stats.totalResolvidas}</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Acertos</p><p class="text-2xl font-bold text-blue-600 mt-1">${stats.taxaGlobal}%</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Dias</p><p class="text-2xl font-bold text-gray-900 mt-1">${userData.totalDiasEstudo || 0}</p></div><div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100"><p class="text-xs text-gray-500 uppercase font-bold">Sequência</p><p class="text-2xl font-bold text-orange-500 mt-1">🔥 ${userData.sequenciaDias || 0}</p></div></div><div class="grid md:grid-cols-3 gap-6"><div class="md:col-span-2 space-y-4"><h2 class="text-xl font-bold text-gray-800 mb-4">Menu de Estudos</h2><div data-action="show-guided-planner" class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 hover:border-blue-300 hover:shadow-md transition cursor-pointer flex items-center gap-4 group"><div class="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-2xl group-hover:scale-110 transition"><ion-icon name="calendar"></ion-icon></div><div><h3 class="text-lg font-bold text-gray-900 group-hover:text-blue-600 transition">Planner Guiado</h3><p class="text-sm text-gray-500">Ciclo automático: ${userData.metaDiaria || 20} questões/dia.</p></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-hoje" class="bg-blue-600 p-5 rounded-xl shadow-sm hover:shadow-md transition cursor-pointer text-white"><div class="text-2xl mb-2"><ion-icon name="today"></ion-icon></div><h3 class="font-bold">Hoje: diagnóstico e plano</h3><p class="text-sm text-blue-100">Fila do dia até a prova</p></div><div data-action="start-adaptativo" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-purple-300 hover:shadow-md transition cursor-pointer"><div class="text-purple-500 text-2xl mb-2"><ion-icon name="git-branch"></ion-icon></div><h3 class="font-bold text-gray-900">Adaptativo (20)</h3><p class="text-sm text-gray-500">Ponderado pelas suas fracas</p></div><div data-action="start-revisoes" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-red-300 hover:shadow-md transition cursor-pointer"><div class="text-red-500 text-2xl mb-2"><ion-icon name="repeat"></ion-icon></div><h3 class="font-bold text-gray-900">Revisão espaçada</h3><p class="text-sm text-gray-500">1 · 3 · 7 · 15 · 30 dias</p></div><div data-action="show-graficos" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-green-300 hover:shadow-md transition cursor-pointer"><div class="text-green-500 text-2xl mb-2"><ion-icon name="bar-chart"></ion-icon></div><h3 class="font-bold text-gray-900">Gráficos</h3><p class="text-sm text-gray-500">Matérias, constância, simulados</p></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-caderno-erros" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-red-200 hover:shadow-md transition cursor-pointer"><div class="text-red-500 text-2xl mb-2"><ion-icon name="alert-circle"></ion-icon></div><h3 class="font-bold text-gray-900">Caderno de Erros</h3></div><div data-action="show-caderno-acertos" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-green-200 hover:shadow-md transition cursor-pointer"><div class="text-green-500 text-2xl mb-2"><ion-icon name="checkmark-circle"></ion-icon></div><h3 class="font-bold text-gray-900">Caderno de Acertos</h3></div></div><div class="grid grid-cols-2 gap-4"><div data-action="show-simulados-menu" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-purple-200 hover:shadow-md transition cursor-pointer"><div class="text-purple-500 text-2xl mb-2"><ion-icon name="document-text"></ion-icon></div><h3 class="font-bold text-gray-900">Simulados</h3></div><div data-action="show-free-study" class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 hover:border-gray-300 hover:shadow-md transition cursor-pointer"><div class="text-gray-500 text-2xl mb-2"><ion-icon name="library"></ion-icon></div><h3 class="font-bold text-gray-900">Estudo Livre</h3></div></div></div><div class="space-y-6"><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100"><h3 class="text-lg font-bold text-gray-900 mb-4">Desempenho Geral</h3><div class="relative h-48 w-full"><canvas id="performanceChart"></canvas></div></div><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100"><div class="flex items-center gap-2 mb-2"><ion-icon name="warning" class="text-orange-500"></ion-icon><h3 class="text-lg font-bold text-gray-900">Pontos de Atenção</h3></div><p class="text-xs text-gray-500">Temas que você mais errou recentemente:</p>${temasHtml}</div><div class="text-center pt-2"><button data-action="resetar-desempenho" class="text-xs text-red-400 hover:text-red-600 font-medium">Resetar progresso</button></div></div></div>`; }
 function renderFreeStudyMenu() { const botoes = Object.keys(MATERIA_VARIACOES).map(key => { const nomeBonito = MATERIA_VARIACOES[key][0]; return `<button data-action="start-study-session" data-materia="${key}" data-source="freestudy" class="p-4 bg-white border border-gray-200 rounded-xl hover:border-blue-500 hover:shadow-md transition text-left flex items-center gap-3 group"><div class="w-2 h-2 rounded-full bg-blue-500 group-hover:scale-125 transition"></div><span class="font-medium text-gray-700 group-hover:text-blue-700">${nomeBonito}</span></button>`; }).join(''); return `<div class="max-w-4xl mx-auto"><button data-action="student-voltar-menu" class="mb-6 text-gray-500 hover:text-gray-900 flex items-center gap-2"><ion-icon name="arrow-back"></ion-icon> Voltar</button><h2 class="text-2xl font-bold text-gray-900 mb-6">Escolha uma Matéria</h2><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">${botoes}</div></div>`; }
 function renderSimuladosMenu() { function toRoman(num) { const lookup = {M:1000,CM:900,D:500,CD:400,C:100,XC:90,L:50,XL:40,X:10,IX:9,V:5,IV:4,I:1}; let roman = ''; for (let i in lookup) { while (num >= lookup[i]) { roman += i; num -= lookup[i]; } } return roman; } let optionsHtml = '<option value="">Selecione...</option><option value="ineditas,Inéditas">Questões Inéditas (100)</option>'; for (let i = 47; i >= 28; i--) { const rom = toRoman(i); optionsHtml += `<option value="${i},${rom}">Exame ${rom}</option>`; } return `<button data-action="student-voltar-menu" class="mb-6 text-gray-500 hover:text-gray-900 flex items-center gap-2"><ion-icon name="arrow-back"></ion-icon> Voltar</button><div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 max-w-lg mx-auto mt-8"><h2 class="text-2xl font-bold text-gray-800 mb-6">Simulados</h2><label class="block text-sm font-medium text-gray-700 mb-2">Por Edição</label><select id="select-simulado-edicao" class="w-full p-3 border border-gray-300 rounded-lg mb-4">${optionsHtml}</select><div class="mb-6 bg-gray-50 p-3 rounded border border-gray-200"><label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="chk-modo-real" class="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"><span class="text-sm font-bold text-gray-800">🛡️ Modo Prova Real</span></label><p class="text-xs text-gray-500 ml-6 mt-1">Sem feedback imediato. Resultado só no final.</p></div><button data-action="start-simulado-edicao-dropdown" class="w-full bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700 mb-6">Iniciar Edição</button><hr class="mb-6"><button data-action="start-simulado-assertivo" class="w-full bg-purple-600 text-white py-3 rounded-lg font-bold hover:bg-purple-700">Simulado Assertivo (80 Questões)</button></div>`; }
 function renderPlanner_TarefaDoDia(userData, cicloIndex) { const materiaKey = CICLO_DE_ESTUDOS[cicloIndex] || CICLO_DE_ESTUDOS[0]; const nomeMateria = MATERIA_VARIACOES[materiaKey] ? MATERIA_VARIACOES[materiaKey][0] : materiaKey; return `<button data-action="student-voltar-menu" class="mb-6 text-gray-500 hover:text-gray-900 flex items-center gap-2"><ion-icon name="arrow-back"></ion-icon> Voltar</button><div class="bg-white p-8 rounded-2xl border-l-8 border-blue-500 shadow-lg max-w-2xl mx-auto mt-10"><h2 class="text-3xl font-bold text-gray-900 mb-2">Meta de Hoje</h2><div class="flex items-center gap-4 mb-8 mt-6"><div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 text-3xl"><ion-icon name="target"></ion-icon></div><div><p class="text-sm text-gray-500 uppercase font-bold">Matéria do Ciclo</p><p class="text-2xl font-bold text-blue-600 capitalize">${nomeMateria}</p></div></div><button data-action="start-study-session" data-materia="${materiaKey}" data-quantidade="${userData.metaDiaria || 20}" data-source="planner" class="w-full bg-blue-600 text-white py-4 rounded-xl text-xl font-bold hover:bg-blue-700 transition shadow-lg">Iniciar ${userData.metaDiaria || 20} Questões</button></div>`; }
@@ -869,6 +892,8 @@ async function renderPremium() {
       ${card('premium-peca','Correção de peça — 2ª fase','Escreva sua peça nas 7 áreas e receba correção pelo padrão FGV: cabimento, itens pontuados e onde perdeu décimos.')}
       ${card('premium-simulado','Simulado inédito com ranking','80 questões priorizando as inéditas, 5 horas, gabarito comentado no fim e ranking anônimo entre alunos.')}
       ${card('premium-ebook','Ebook Lei Seca Esquematizada','PDF baixável com os artigos que mais caem em quadros, por disciplina de maior peso.')}
+      ${card('show-comunidade','Comunidade dos alunos','Mural para conversar com outros alunos: dúvidas, rotina de estudo e apoio mútuo.')}
+      ${card('show-resultado-real','Minha pontuação na prova real','Privado, só a equipe do Planner vê: informe seus acertos na prova de verdade.')}
       ${card('premium-acesso','Acesso até passar','Se não passar na 1ª fase, seu acesso continua para o exame seguinte sem pagar de novo.')}
     </div>
     <p class="text-xs text-gray-400">Orientação de estudo a partir do seu desempenho. Sem promessa de aprovação.</p></div>`;
@@ -1388,4 +1413,248 @@ async function baixarEbookPdf() {
     pdf.save('lei-seca-esquematizada-meu-planner-oab.pdf');
     if (status) status.textContent = 'PDF baixado. Boa revisão!';
   } catch (e) { if (status) status.textContent = 'Não foi possível gerar o PDF agora. Os quadros completos estão logo abaixo nesta tela.'; }
+}
+
+// --- [ 9. COMUNIDADE DOS ALUNOS + PONTUAÇÃO NA PROVA REAL (privado) ] ---
+// Comunidade: coleção comunidade_mensagens {uid, autor, texto, criadoEm}.
+// Resultado real: users/{uid}.resultadoProvaReal — nunca exibido a outros alunos.
+let comunidadeUltimoPostEm = 0;
+
+function fmtDataHoraComunidade(valor) {
+    try {
+        const d = valor && valor.toDate ? valor.toDate() : new Date(valor);
+        if (isNaN(d)) return '';
+        return d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return ''; }
+}
+function ehAdminAtual(userData) {
+    return !!(userData && userData.isAdmin === true) ||
+        String((auth.currentUser && auth.currentUser.email) || '').toLowerCase() === MASTER_EMAIL_ADMIN;
+}
+async function renderComunidade() {
+    appContent.innerHTML = renderLoadingState();
+    const uid = auth.currentUser.uid;
+    let userData = {};
+    try { userData = (await getDoc(doc(db, 'users', uid))).data() || {}; } catch (e) {}
+    const admin = ehAdminAtual(userData);
+    const apelidoAtual = userData.apelidoComunidade || userData.nome || '';
+    let mensagensHtml = '';
+    let liberando = false;
+    try {
+        const snap = await getDocs(query(collection(db, 'comunidade_mensagens'), orderBy('criadoEm', 'desc'), limit(50)));
+        const mensagens = [];
+        snap.forEach(d => mensagens.push({ ...d.data(), id: d.id }));
+        mensagensHtml = mensagens.length ? mensagens.map(m => {
+            const podeApagar = m.uid === uid || admin;
+            return `<div class="bg-white p-4 rounded-xl border border-gray-100">
+                <div class="flex justify-between items-start gap-3">
+                    <p class="font-bold text-gray-900 text-sm">${esc(m.autor || 'Aluno')} <span class="font-normal text-gray-400">· ${esc(fmtDataHoraComunidade(m.criadoEm))}</span></p>
+                    ${podeApagar ? `<button data-action="comunidade-apagar" data-id="${esc(m.id)}" class="text-red-400 hover:text-red-600 text-xs font-bold shrink-0">Apagar</button>` : ''}
+                </div>
+                <p class="text-gray-700 text-sm mt-1 whitespace-pre-wrap break-words">${esc(m.texto || '')}</p>
+            </div>`;
+        }).join('') : '<p class="text-center text-gray-400 py-8">Ainda não há mensagens. Seja a primeira pessoa a puxar conversa!</p>';
+    } catch (e) {
+        console.error('comunidade:', e);
+        liberando = true;
+        mensagensHtml = `<div class="bg-amber-50 border border-amber-200 text-amber-800 p-5 rounded-xl text-sm">
+            <strong>A comunidade está sendo liberada.</strong> O mural já está pronto aqui no app, mas a permissão de leitura/escrita ainda não foi ativada no banco de dados. Tente de novo em breve — nenhuma mensagem sua foi perdida, porque ainda não era possível postar.</div>`;
+    }
+    appContent.innerHTML = `<div class="max-w-3xl mx-auto space-y-5">
+        <button data-action="student-voltar-menu" class="text-gray-500 hover:text-gray-900 font-medium">← Voltar</button>
+        <header><h1 class="text-3xl font-bold text-gray-900">Comunidade dos alunos</h1>
+        <p class="text-gray-500 mt-1">Dúvidas, rotina de estudo e apoio mútuo entre quem está se preparando para o Exame de Ordem.</p></header>
+        <div class="bg-gray-50 border border-gray-200 rounded-xl p-4 text-sm text-gray-600">
+            <strong class="text-gray-800">Regras de convivência:</strong> respeito sempre; sem spam nem divulgação; nada de material pirata; e nunca compartilhe questões ou gabarito de prova em andamento. Mensagens fora das regras podem ser apagadas pela equipe.
+        </div>
+        <form id="form-comunidade" class="bg-white p-5 rounded-xl border border-gray-100 space-y-3">
+            <label class="block text-sm font-medium text-gray-700">Como seu nome aparece no mural
+                <input name="apelido" type="text" maxlength="40" value="${esc(apelidoAtual)}" placeholder="Seu nome ou apelido" class="mt-1 w-full p-2 border rounded">
+            </label>
+            <label class="block text-sm font-medium text-gray-700">Mensagem
+                <textarea name="texto" rows="3" maxlength="500" required placeholder="Escreva para a comunidade (até 500 caracteres)..." class="mt-1 w-full p-2 border rounded"></textarea>
+            </label>
+            <button type="submit" class="bg-green-600 text-white font-bold py-3 px-6 rounded-xl hover:bg-green-700">Publicar</button>
+            <p class="text-xs text-gray-400">Seu e-mail nunca aparece no mural.${liberando ? ' A publicação passa a funcionar assim que a liberação concluir.' : ''}</p>
+        </form>
+        <div class="space-y-3">${mensagensHtml}</div>
+    </div>`;
+}
+async function handlePostarComunidade(form) {
+    const texto = form.texto.value.trim();
+    const apelido = form.apelido.value.trim().slice(0, 40);
+    if (!texto) return alert('Escreva uma mensagem antes de publicar.');
+    if (texto.length > 500) return alert('A mensagem pode ter no máximo 500 caracteres.');
+    if ((texto.match(/https?:\/\//gi) || []).length > 2) return alert('Muitos links numa mensagem só. Publique sem spam, por favor.');
+    const agora = Date.now();
+    const ultimo = Math.max(comunidadeUltimoPostEm, parseInt(localStorage.getItem('comunidadeUltimoPost') || '0', 10) || 0);
+    if (agora - ultimo < 15000) return alert('Espere alguns segundos entre uma mensagem e outra.');
+    const uid = auth.currentUser.uid;
+    try {
+        const ref = doc(db, 'users', uid);
+        const userData = (await getDoc(ref)).data() || {};
+        const autor = apelido || userData.nome || 'Aluno';
+        if (apelido && apelido !== userData.apelidoComunidade) {
+            try { await updateDoc(ref, { apelidoComunidade: apelido }); } catch (e) {}
+        }
+        await addDoc(collection(db, 'comunidade_mensagens'), { uid, autor, texto, criadoEm: Timestamp.now() });
+        comunidadeUltimoPostEm = agora;
+        try { localStorage.setItem('comunidadeUltimoPost', String(agora)); } catch (e) {}
+        await renderComunidade();
+    } catch (e) {
+        console.error('postar comunidade:', e);
+        alert('A comunidade ainda está sendo liberada no banco de dados, então a mensagem não foi publicada. Tente de novo em breve.');
+    }
+}
+async function handleApagarMensagemComunidade(id) {
+    if (!id || !confirm('Apagar esta mensagem da comunidade?')) return;
+    try {
+        await deleteDoc(doc(db, 'comunidade_mensagens', id));
+        await renderComunidade();
+    } catch (e) {
+        console.error('apagar comunidade:', e);
+        alert('Não foi possível apagar agora. Se a comunidade ainda estiver sendo liberada, tente de novo em breve.');
+    }
+}
+
+const AREAS_2_FASE = ['Civil', 'Penal', 'Trabalho', 'Tributário', 'Administrativo', 'Constitucional', 'Empresarial'];
+function validarResultadoReal(dados) {
+    const exame = String(dados.exame == null ? '' : dados.exame).trim().slice(0, 10);
+    if (!exame) return { ok: false, erro: 'Informe o exame/edição (ex.: 48).' };
+    const acertos = Number(dados.acertos1Fase);
+    if (!Number.isInteger(acertos) || acertos < 0 || acertos > 80) {
+        return { ok: false, erro: 'Os acertos da 1ª fase devem ser um número inteiro entre 0 e 80.' };
+    }
+    let nota = null;
+    if (dados.nota2Fase !== '' && dados.nota2Fase != null) {
+        nota = Number(String(dados.nota2Fase).replace(',', '.'));
+        if (isNaN(nota) || nota < 0 || nota > 10) return { ok: false, erro: 'A nota da 2ª fase deve ficar entre 0 e 10.' };
+        nota = Math.round(nota * 100) / 100;
+    }
+    const area = AREAS_2_FASE.includes(dados.area2Fase) ? dados.area2Fase : '';
+    return { ok: true, valor: { exame, acertos1Fase: acertos, nota2Fase: nota, area2Fase: area, passou1Fase: acertos >= 40 } };
+}
+async function renderResultadoReal() {
+    appContent.innerHTML = renderLoadingState();
+    let r = null;
+    try {
+        const userData = (await getDoc(doc(db, 'users', auth.currentUser.uid))).data() || {};
+        r = userData.resultadoProvaReal || null;
+    } catch (e) {}
+    const opcoesArea = ['<option value="">Área da 2ª fase (opcional)</option>']
+        .concat(AREAS_2_FASE.map(a => `<option value="${a}"${r && r.area2Fase === a ? ' selected' : ''}>${a}</option>`)).join('');
+    appContent.innerHTML = `<div class="max-w-2xl mx-auto space-y-5">
+        <button data-action="student-voltar-menu" class="text-gray-500 hover:text-gray-900 font-medium">← Voltar</button>
+        <header><h1 class="text-3xl font-bold text-gray-900">Minha pontuação na prova real</h1>
+        <p class="text-gray-500 mt-1">Fez a prova de verdade? Conte aqui como foi.</p></header>
+        <div class="bg-amber-50 border border-amber-200 text-amber-900 p-5 rounded-xl text-sm">
+            <strong>Este campo é privado.</strong> Só a equipe do Planner vê o que você informar aqui. Serve para acompanharmos quantos alunos passam e melhorarmos o produto. Não aparece para outros alunos, nem na comunidade, nem no ranking. Você pode editar ou apagar quando quiser.
+        </div>
+        ${r ? `<div class="bg-white p-5 rounded-xl border border-gray-100">
+            <p class="font-bold text-gray-900">Seu registro atual</p>
+            <p class="text-sm text-gray-600 mt-1">Exame ${esc(r.exame)} · ${esc(r.acertos1Fase)}/80 na 1ª fase · <strong class="${r.passou1Fase ? 'text-green-600' : 'text-red-500'}">${r.passou1Fase ? 'passou na 1ª fase 🎉' : 'não passou na 1ª fase desta vez'}</strong>${r.nota2Fase != null ? ' · 2ª fase: ' + esc(String(r.nota2Fase).replace('.', ',')) + (r.area2Fase ? ' (' + esc(r.area2Fase) + ')' : '') : ''}</p>
+            <button data-action="resultado-apagar" class="mt-3 text-sm text-red-500 hover:text-red-700 font-bold">Apagar meu registro</button>
+        </div>` : ''}
+        <form id="form-resultado-real" class="bg-white p-6 rounded-xl border border-gray-100 space-y-4">
+            <label class="block text-sm font-medium text-gray-700">Exame / edição
+                <input name="exame" type="text" maxlength="10" required value="${esc(r ? r.exame : '')}" placeholder="Ex.: 48" class="mt-1 w-full p-2 border rounded">
+            </label>
+            <label class="block text-sm font-medium text-gray-700">Acertos na 1ª fase (0 a 80)
+                <input name="acertos1Fase" type="number" min="0" max="80" step="1" required value="${esc(r ? r.acertos1Fase : '')}" placeholder="Ex.: 45" class="mt-1 w-full p-2 border rounded">
+            </label>
+            <div class="grid md:grid-cols-2 gap-4">
+                <label class="block text-sm font-medium text-gray-700">Nota da 2ª fase (opcional, 0 a 10)
+                    <input name="nota2Fase" type="text" inputmode="decimal" value="${esc(r && r.nota2Fase != null ? String(r.nota2Fase).replace('.', ',') : '')}" placeholder="Ex.: 7,50" class="mt-1 w-full p-2 border rounded">
+                </label>
+                <label class="block text-sm font-medium text-gray-700">Área da 2ª fase
+                    <select name="area2Fase" class="mt-1 w-full p-2 border rounded">${opcoesArea}</select>
+                </label>
+            </div>
+            <button type="submit" class="w-full bg-gray-900 text-white font-bold py-3 rounded-xl hover:bg-black">${r ? 'Salvar alterações' : 'Salvar minha pontuação'}</button>
+            <p class="text-xs text-gray-400">A linha de corte da 1ª fase é 40 acertos. Informar aqui não muda seu acesso: o acesso até passar continua valendo.</p>
+        </form>
+    </div>`;
+}
+async function handleSalvarResultadoReal(form) {
+    const validado = validarResultadoReal({
+        exame: form.exame.value,
+        acertos1Fase: form.acertos1Fase.value,
+        nota2Fase: form.nota2Fase.value.trim(),
+        area2Fase: form.area2Fase.value
+    });
+    if (!validado.ok) return alert(validado.erro);
+    try {
+        await updateDoc(doc(db, 'users', auth.currentUser.uid), {
+            resultadoProvaReal: { ...validado.valor, atualizadoEm: new Date().toISOString() }
+        });
+        alert(validado.valor.passou1Fase
+            ? 'Registro salvo. Parabéns pela aprovação na 1ª fase! 🎉'
+            : 'Registro salvo. Obrigado por compartilhar — seu acesso continua para o próximo exame.');
+        await renderResultadoReal();
+    } catch (e) {
+        console.error('salvar resultado real:', e);
+        alert('Não foi possível salvar agora. Tente de novo em instantes.');
+    }
+}
+async function handleApagarResultadoReal() {
+    if (!confirm('Apagar seu registro de pontuação na prova real?')) return;
+    try {
+        await updateDoc(doc(db, 'users', auth.currentUser.uid), { resultadoProvaReal: deleteField() });
+        await renderResultadoReal();
+    } catch (e) {
+        console.error('apagar resultado real:', e);
+        alert('Não foi possível apagar agora. Tente de novo em instantes.');
+    }
+}
+async function renderAdminResultadosReais() {
+    appContent.innerHTML = renderLoadingState();
+    try {
+        const dados = await chamarAdminUsers('GET');
+        const usuarios = dados.usuarios || [];
+        const informaram = usuarios.filter(u => u.resultadoProvaReal && typeof u.resultadoProvaReal.acertos1Fase === 'number');
+        const passaram = informaram.filter(u => u.resultadoProvaReal.passou1Fase);
+        const taxa = informaram.length ? Math.round(passaram.length / informaram.length * 100) : 0;
+        const linhas = informaram.length ? informaram
+            .slice().sort((a, b) => String(b.resultadoProvaReal.atualizadoEm || '').localeCompare(String(a.resultadoProvaReal.atualizadoEm || '')))
+            .map(u => {
+                const r = u.resultadoProvaReal;
+                return `<tr class="border-b hover:bg-gray-50">
+                    <td class="p-4"><p class="font-bold text-gray-900 text-sm">${escAdmin(u.nome || 'Sem nome')}</p><p class="text-xs text-gray-500">${escAdmin(u.email)}</p></td>
+                    <td class="p-4 text-sm text-gray-600">${escAdmin(r.exame || '—')}</td>
+                    <td class="p-4 text-sm font-bold text-gray-900">${escAdmin(r.acertos1Fase)}/80</td>
+                    <td class="p-4">${r.passou1Fase ? '<span class="bg-green-100 text-green-800 px-2 py-1 rounded text-xs font-bold">PASSOU</span>' : '<span class="bg-red-100 text-red-800 px-2 py-1 rounded text-xs font-bold">NÃO PASSOU</span>'}</td>
+                    <td class="p-4 text-sm text-gray-600">${r.nota2Fase != null ? escAdmin(String(r.nota2Fase).replace('.', ',')) + (r.area2Fase ? ' · ' + escAdmin(r.area2Fase) : '') : '—'}</td>
+                    <td class="p-4 text-sm text-gray-600">${fmtDataAdmin(r.atualizadoEm)}</td>
+                </tr>`;
+            }).join('')
+            : '<tr><td colspan="6" class="p-6 text-center text-gray-500">Nenhum aluno informou a pontuação na prova real ainda.</td></tr>';
+        appContent.innerHTML = `<div class="max-w-6xl mx-auto p-6">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold text-gray-900 flex items-center gap-2"><ion-icon name="trophy"></ion-icon> Resultados na prova real</h2>
+                <button data-action="admin-voltar-painel" class="text-gray-600 hover:text-gray-900 font-medium">Voltar</button>
+            </div>
+            <div class="grid grid-cols-3 gap-4 mb-6">
+                <div class="bg-white p-5 rounded-xl border border-gray-200 text-center"><p class="text-3xl font-bold text-gray-900">${informaram.length}</p><p class="text-xs font-bold text-gray-500 uppercase mt-1">Informaram</p></div>
+                <div class="bg-white p-5 rounded-xl border border-gray-200 text-center"><p class="text-3xl font-bold text-green-600">${passaram.length}</p><p class="text-xs font-bold text-gray-500 uppercase mt-1">Passaram na 1ª fase</p></div>
+                <div class="bg-white p-5 rounded-xl border border-gray-200 text-center"><p class="text-3xl font-bold text-blue-600">${taxa}%</p><p class="text-xs font-bold text-gray-500 uppercase mt-1">Taxa de aprovação</p></div>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-gray-50 border-b border-gray-200"><tr>
+                        <th class="p-4 text-xs font-bold text-gray-500 uppercase">Aluno</th>
+                        <th class="p-4 text-xs font-bold text-gray-500 uppercase">Exame</th>
+                        <th class="p-4 text-xs font-bold text-gray-500 uppercase">Acertos 1ª fase</th>
+                        <th class="p-4 text-xs font-bold text-gray-500 uppercase">Resultado</th>
+                        <th class="p-4 text-xs font-bold text-gray-500 uppercase">2ª fase</th>
+                        <th class="p-4 text-xs font-bold text-gray-500 uppercase">Informado em</th>
+                    </tr></thead>
+                    <tbody class="divide-y divide-gray-100">${linhas}</tbody>
+                </table>
+            </div>
+            <p class="text-xs text-gray-400 mt-4">Dados privados informados voluntariamente pelos alunos no campo "Minha pontuação na prova real". Não aparecem para outros alunos.</p>
+        </div>`;
+    } catch (e) {
+        alert('Erro ao listar resultados: ' + e.message);
+        loadDashboard(auth.currentUser);
+    }
 }
